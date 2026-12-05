@@ -1,0 +1,32 @@
+# Single-firm deployment: `cp .env.example .env`, set a password, then `docker compose up`.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: openburo
+      POSTGRES_DB: openburo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openburo -d openburo"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      OPENBURO_DATABASE_URL: postgresql+psycopg://openburo:${POSTGRES_PASSWORD}@db:5432/openburo
+      OPENBURO_ENABLED_PACKS: ${OPENBURO_ENABLED_PACKS:-}
+    # M1 has no login: only expose the API on this machine.
+    ports:
+      - "127.0.0.1:8000:8000"
+
+volumes:
+  db-data:

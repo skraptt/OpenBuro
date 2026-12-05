@@ -1,0 +1,93 @@
+"""The contract every jurisdiction pack implements (see docs/writing-a-pack.md).
+
+The core never contains country-specific logic: deadlines, holidays, official
+channels and document conventions all come from packs through this interface.
+These types are a first version; M3 (deadline engine) will refine DeadlineRule.
+"""
+
+import enum
+from datetime import date
+from typing import Any, Literal, Protocol, runtime_checkable
+
+from pydantic import BaseModel, Field
+
+from core.inbound.schemas import InboundItemRead
+
+
+class Source(BaseModel):
+    """An official channel that delivers documents, e.g. e-Tebligat/KEP or beA."""
+
+    id: str  # unique within the pack, e.g. "e-tebligat"
+    name: str
+    description: str = ""
+
+
+class DurationUnit(enum.StrEnum):
+    DAYS = "days"
+    WEEKS = "weeks"
+    MONTHS = "months"
+    YEARS = "years"
+
+
+class DeadlineRule(BaseModel):
+    """How one procedural deadline is computed."""
+
+    id: str  # unique within the pack, e.g. "hmk.istinaf"
+    title: str
+    legal_basis: str  # citation, e.g. "HMK m. 345"
+    trigger: str  # the event that starts the period, e.g. "service_of_judgment"
+    length: int = Field(gt=0)
+    unit: DurationUnit
+    # Pack-specific counting rules (court recess, holidays, ...); interpreted by the pack in M3.
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+class HolidayKind(enum.StrEnum):
+    PUBLIC = "public"
+    HALF_DAY = "half_day"  # e.g. arife afternoon
+    COURT_RECESS = "court_recess"  # e.g. adli tatil
+
+
+class Holiday(BaseModel):
+    """A day or a period on which courts/authorities are closed or deadlines are affected."""
+
+    name: str
+    start: date
+    end: date  # inclusive; equal to start for a single day
+    kind: HolidayKind
+    region: str | None = None  # e.g. a German Bundesland; None = nationwide
+
+
+class ClassificationHints(BaseModel):
+    """What a pack can tell the inbound pipeline about an item."""
+
+    document_type: str | None = None
+    is_official_notice: bool = False
+    court: str | None = None
+    # File numbers found in the item, keyed like Matter.file_numbers, e.g. {"esas": "2026/123"}.
+    file_numbers: dict[str, str] = Field(default_factory=dict)
+    suggested_rule_ids: list[str] = Field(default_factory=list)
+
+
+class MCPServerConfig(BaseModel):
+    """A knowledge server (legislation, case law) the AI assistant may query."""
+
+    name: str
+    transport: Literal["stdio", "http"]
+    command: list[str] = Field(default_factory=list)  # for stdio
+    url: str | None = None  # for http
+
+
+@runtime_checkable
+class JurisdictionPack(Protocol):
+    id: str
+
+    def sources(self) -> list[Source]: ...
+
+    def deadline_rules(self) -> list[DeadlineRule]: ...
+
+    def holidays(self, year: int, region: str | None = None) -> list[Holiday]: ...
+
+    def classify_hints(self, item: InboundItemRead) -> ClassificationHints: ...
+
+    def knowledge_servers(self) -> list[MCPServerConfig]: ...
