@@ -14,4 +14,29 @@ without explicit approval.
 
 > **Status:** early development (milestone M1, core skeleton). Not usable yet.
 
-See [CLAUDE.md](CLAUDE.md) for the architecture and the milestone plan.
+See [CLAUDE.md](CLAUDE.md) for the vision and milestone plan,
+[docs/architecture.md](docs/architecture.md) for what exists now, and
+[docs/writing-a-pack.md](docs/writing-a-pack.md) for jurisdiction packs.
+
+## Running
+
+```bash
+cp .env.example .env   # then set POSTGRES_PASSWORD
+docker compose up --build
+```
+
+The API listens on <http://127.0.0.1:8000> (interactive docs at `/docs`).
+There is no login yet: keep it on this machine.
+
+## Development
+
+Requires [uv](https://docs.astral.sh/uv/) and a PostgreSQL 16 database for tests.
+
+```bash
+uv sync
+export OPENBURO_TEST_DATABASE_URL=postgresql+psycopg://openburo:openburo@localhost:5432/openburo_test
+uv run pytest
+uv run ruff check . && uv run ruff format --check . && uv run mypy core packs tests
+```
+
+The test database is wiped on every run: use a dedicated one.
