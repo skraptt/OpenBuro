@@ -1,0 +1,77 @@
+import uuid
+from datetime import datetime
+from typing import ClassVar
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from core.matters.models import ClientKind, MatterStatus
+from core.schemas import PatchModel
+
+
+class ClientCreate(BaseModel):
+    kind: ClientKind
+    name: str = Field(min_length=1, max_length=300)
+    email: str | None = Field(default=None, max_length=320)
+    phone: str | None = Field(default=None, max_length=50)
+    address: str | None = None
+    notes: str | None = None
+
+
+class ClientUpdate(PatchModel):
+    required_fields: ClassVar[frozenset[str]] = frozenset({"kind", "name"})
+
+    kind: ClientKind | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=300)
+    email: str | None = Field(default=None, max_length=320)
+    phone: str | None = Field(default=None, max_length=50)
+    address: str | None = None
+    notes: str | None = None
+
+
+class ClientRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    kind: ClientKind
+    name: str
+    email: str | None
+    phone: str | None
+    address: str | None
+    notes: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class MatterCreate(BaseModel):
+    client_id: uuid.UUID
+    title: str = Field(min_length=1, max_length=300)
+    reference: str | None = Field(default=None, max_length=100)
+    pack_id: str | None = Field(default=None, max_length=32)
+    file_numbers: dict[str, str] = Field(default_factory=dict)
+    notes: str | None = None
+
+
+class MatterUpdate(PatchModel):
+    required_fields: ClassVar[frozenset[str]] = frozenset({"title", "status", "file_numbers"})
+
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    status: MatterStatus | None = None
+    reference: str | None = Field(default=None, max_length=100)
+    pack_id: str | None = Field(default=None, max_length=32)
+    file_numbers: dict[str, str] | None = None
+    notes: str | None = None
+
+
+class MatterRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    client_id: uuid.UUID
+    title: str
+    status: MatterStatus
+    reference: str | None
+    pack_id: str | None
+    file_numbers: dict[str, str]
+    notes: str | None
+    created_at: datetime
+    updated_at: datetime
