@@ -1,4 +1,21 @@
 # Single-firm deployment: `cp .env.example .env`, set a password, then `docker compose up`.
+# Local AI model (optional): `docker compose --profile ollama up`, see .env.example.
+
+x-app: &app
+  build: .
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    OPENBURO_DATABASE_URL: postgresql+psycopg://openburo:${POSTGRES_PASSWORD}@db:5432/openburo
+    OPENBURO_STORAGE_DIR: /var/lib/openburo/files
+  volumes:
+    - files:/var/lib/openburo/files
+
 services:
   db:
     image: postgres:16
@@ -16,17 +33,35 @@ services:
       retries: 10
 
   api:
-    build: .
-    restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
-    environment:
-      OPENBURO_DATABASE_URL: postgresql+psycopg://openburo:${POSTGRES_PASSWORD}@db:5432/openburo
-      OPENBURO_ENABLED_PACKS: ${OPENBURO_ENABLED_PACKS:-}
-    # M1 has no login: only expose the API on this machine.
+    <<: *app
+    # M1/M2 have no login: only expose the API on this machine.
     ports:
       - "127.0.0.1:8000:8000"
 
+  # Polls the mailbox (read-only) and runs incoming items through the pipeline.
+  # The api service applies database migrations on start; the worker waits for it.
+  worker:
+    <<: *app
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_started
+    command: ["sh", "-c", "alembic upgrade head && exec python -m core.worker"]
+
+  # Optional local model server. Start with `--profile ollama`, pull a model once
+  # (`docker compose exec ollama ollama pull <model>`), then set in .env:
+  #   OPENBURO_AI_PROVIDER=ollama
+  #   OPENBURO_AI_BASE_URL=http://ollama:11434/v1
+  #   OPENBURO_AI_MODEL=<model>
+  ollama:
+    image: ollama/ollama:0.40.17
+    profiles: ["ollama"]
+    restart: unless-stopped
+    volumes:
+      - ollama-models:/root/.ollama
+
 volumes:
   db-data:
+  files:
+  ollama-models:

@@ -1,6 +1,13 @@
-from fastapi.testclient import TestClient
+import uuid
+from typing import Any
 
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from core.inbound.models import InboundItem, InboundStatus, LinkMethod
+from tests.conftest import load_eml
 from tests.factories import make_inbound, make_matter
+from tests.pdfgen import build_pdf
 
 
 def test_create_inbound_item(api: TestClient, as_lawyer: dict[str, str]) -> None:
@@ -63,3 +70,106 @@ def test_confidence_must_be_a_probability(api: TestClient, as_lawyer: dict[str, 
         f"/inbound/{item['id']}", json={"classification_confidence": 1.5}, headers=as_lawyer
     )
     assert resp.status_code == 422
+
+
+# --- M2: upload, reprocess, link decisions -------------------------------------------------
+
+
+def _upload(api: TestClient, headers: dict[str, str], name: str, data: bytes, ctype: str) -> Any:
+    return api.post("/inbound/upload", files={"file": (name, data, ctype)}, headers=headers)
+
+
+def test_upload_eml(api: TestClient, as_lawyer: dict[str, str]) -> None:
+    resp = _upload(api, as_lawyer, "tebligat.eml", load_eml("tebligat.eml"), "message/rfc822")
+    assert resp.status_code == 201, resp.text
+    body = resp.json()
+    assert body["channel"] == "upload" and body["source"] == "upload"
+    assert body["message_id"] == "<tebligat-2026-123@tebligat.test>"
+    assert body["processed_at"] is None  # the worker picks it up
+    assert [a["filename"] for a in body["attachments"]] == ["original.eml", "karar-2026-123.pdf"]
+    again = _upload(api, as_lawyer, "tebligat.eml", load_eml("tebligat.eml"), "message/rfc822")
+    assert again.status_code == 409
+
+
+def test_upload_pdf(api: TestClient, as_lawyer: dict[str, str]) -> None:
+    resp = _upload(
+        api, as_lawyer, "../karar.pdf", build_pdf(["Esas No: 2026/5"]), "application/pdf"
+    )
+    assert resp.status_code == 201, resp.text
+    body = resp.json()
+    assert body["subject"] == "karar.pdf"
+    assert "2026/5" in body["attachment_text"]
+
+
+def test_upload_rejects_other_types(api: TestClient, as_lawyer: dict[str, str]) -> None:
+    assert _upload(api, as_lawyer, "a.png", b"\x89PNG", "image/png").status_code == 415
+    assert _upload(api, as_lawyer, "a.pdf", b"", "application/pdf").status_code == 415
+
+
+def test_upload_needs_a_user(api: TestClient) -> None:
+    assert _upload(api, {}, "a.pdf", build_pdf(["x"]), "application/pdf").status_code == 401
+
+
+def test_reprocess(api: TestClient, as_lawyer: dict[str, str], db: Session) -> None:
+    item = make_inbound(api, as_lawyer)
+    row = db.get(InboundItem, uuid.UUID(item["id"]))
+    assert row is not None
+    row.status, row.attempts, row.last_error = InboundStatus.FAILED, 5, "AIError: x"
+    row.processed_at = None
+    db.flush()
+    resp = api.post(f"/inbound/{item['id']}/reprocess", headers=as_lawyer)
+    body = resp.json()
+    assert (body["status"], body["attempts"], body["last_error"]) == ("new", 0, None)
+
+
+def test_confirm_suggested_link(api: TestClient, as_lawyer: dict[str, str], db: Session) -> None:
+    matter = make_matter(api, as_lawyer)
+    item = make_inbound(api, as_lawyer)
+    assert api.post(f"/inbound/{item['id']}/link/confirm", headers=as_lawyer).status_code == 409
+    _suggest(db, item["id"], matter["id"])
+    body = api.post(f"/inbound/{item['id']}/link/confirm", headers=as_lawyer).json()
+    assert body["matter_id"] == matter["id"]
+    assert body["suggested_matter_id"] is None
+    assert (body["link_method"], body["status"]) == ("suggestion", "linked")
+
+
+def test_reject_suggestion_and_undo_auto_link(
+    api: TestClient, as_lawyer: dict[str, str], db: Session
+) -> None:
+    matter = make_matter(api, as_lawyer)
+    item = make_inbound(api, as_lawyer)
+    _suggest(db, item["id"], matter["id"])
+    body = api.post(f"/inbound/{item['id']}/link/reject", headers=as_lawyer).json()
+    assert body["suggested_matter_id"] is None
+    assert body["extracted"]["rejected_matter_ids"] == [matter["id"]]
+
+    row = db.get(InboundItem, uuid.UUID(item["id"]))
+    assert row is not None
+    row.matter_id, row.link_method, row.status = (
+        uuid.UUID(matter["id"]),
+        LinkMethod.FILE_NUMBER,
+        InboundStatus.LINKED,
+    )
+    db.flush()
+    body = api.post(f"/inbound/{item['id']}/link/reject", headers=as_lawyer).json()
+    assert (body["matter_id"], body["link_method"], body["status"]) == (None, None, "new")
+    # Nothing left to reject.
+    assert api.post(f"/inbound/{item['id']}/link/reject", headers=as_lawyer).status_code == 409
+
+
+def test_manual_link_is_never_undone_by_reject(api: TestClient, as_lawyer: dict[str, str]) -> None:
+    matter = make_matter(api, as_lawyer)
+    item = make_inbound(api, as_lawyer)
+    body = api.patch(
+        f"/inbound/{item['id']}", json={"matter_id": matter["id"]}, headers=as_lawyer
+    ).json()
+    assert body["link_method"] == "user"
+    assert api.post(f"/inbound/{item['id']}/link/reject", headers=as_lawyer).status_code == 409
+
+
+def _suggest(db: Session, item_id: str, matter_id: str) -> None:
+    row = db.get(InboundItem, uuid.UUID(item_id))
+    assert row is not None
+    row.suggested_matter_id = uuid.UUID(matter_id)
+    row.link_method = LinkMethod.CLIENT_EMAIL
+    db.flush()

@@ -12,7 +12,8 @@ without explicit approval.
   (Turkey first, Germany next).
 - **License:** AGPL-3.0 (core).
 
-> **Status:** early development (milestone M1, core skeleton). Not usable yet.
+> **Status:** early development (milestone M2: e-mail channel and inbound pipeline).
+> Not usable in production yet.
 
 See [CLAUDE.md](CLAUDE.md) for the vision and milestone plan,
 [docs/architecture.md](docs/architecture.md) for what exists now, and
@@ -28,6 +29,11 @@ docker compose up --build
 The API listens on <http://127.0.0.1:8000> (interactive docs at `/docs`).
 There is no login yet: keep it on this machine.
 
+The `worker` service reads the firm's mailbox (read-only, `OPENBURO_IMAP_*`) and runs
+every incoming item through the pipeline. AI is off by default; see `.env.example` for a
+local model (`docker compose --profile ollama up`) or an external provider, which needs
+an explicit opt-in. Details: [docs/architecture.md](docs/architecture.md).
+
 ## Development
 
 Requires [uv](https://docs.astral.sh/uv/) and a PostgreSQL 16 database for tests.
@@ -36,7 +42,7 @@ Requires [uv](https://docs.astral.sh/uv/) and a PostgreSQL 16 database for tests
 uv sync
 export OPENBURO_TEST_DATABASE_URL=postgresql+psycopg://openburo:openburo@localhost:5432/openburo_test
 uv run pytest
-uv run ruff check . && uv run ruff format --check . && uv run mypy core packs tests
+uv run ruff check . && uv run ruff format --check . && uv run mypy core packs tests scripts
 ```
 
 The test database is wiped on every run: use a dedicated one.

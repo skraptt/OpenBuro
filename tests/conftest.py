@@ -8,6 +8,7 @@ transaction that is rolled back afterwards (service commits become savepoints).
 
 import os
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from alembic import command
@@ -21,6 +22,8 @@ from core.api.deps import USER_HEADER
 from core.audit.service import Actor
 from core.config import REPO_ROOT, Settings
 from core.db import get_session
+from core.packs.loader import LoadedPack, discover
+from core.storage import FileStorage
 from core.users.models import User, UserRole
 from core.users.schemas import UserCreate
 from core.users.service import create_user
@@ -73,8 +76,14 @@ def db(engine: Engine) -> Iterator[Session]:
 
 
 @pytest.fixture
-def api(db: Session, database_url: str) -> Iterator[TestClient]:
-    app = create_app(Settings(database_url=database_url, packs_dir=REPO_ROOT / "packs"))
+def api(db: Session, database_url: str, tmp_path: Path) -> Iterator[TestClient]:
+    app = create_app(
+        Settings(
+            database_url=database_url,
+            packs_dir=REPO_ROOT / "packs",
+            storage_dir=tmp_path / "files",
+        )
+    )
     app.dependency_overrides[get_session] = lambda: db
     with TestClient(app) as client:
         yield client
@@ -101,3 +110,20 @@ def lawyer(db: Session, admin: User) -> User:
 @pytest.fixture
 def as_lawyer(lawyer: User) -> dict[str, str]:
     return {USER_HEADER: str(lawyer.id)}
+
+
+FIXTURES_DIR = REPO_ROOT / "tests" / "fixtures" / "email"
+
+
+def load_eml(name: str) -> bytes:
+    return (FIXTURES_DIR / name).read_bytes()
+
+
+@pytest.fixture
+def storage(tmp_path: Path) -> FileStorage:
+    return FileStorage(tmp_path / "files")
+
+
+@pytest.fixture(scope="session")
+def packs() -> dict[str, LoadedPack]:
+    return discover(REPO_ROOT / "packs")

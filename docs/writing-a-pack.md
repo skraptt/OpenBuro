@@ -3,8 +3,8 @@
 A pack teaches the core about one jurisdiction: official channels, deadline rules,
 holidays and document conventions. The core itself contains no country-specific logic.
 
-> The interface is at version 0. It will change as the deadline engine (M3) and the
-> inbound pipeline (M2) are built. A full guide follows in M7.
+> The interface is at version 0. It will change as the deadline engine (M3) is
+> built. A full guide follows in M7.
 
 ## Layout
 
@@ -44,6 +44,31 @@ Unknown keys are rejected, so typos fail loudly.
 | `holidays(year, region=None)` | `list[Holiday]`: days or periods (e.g. court recess) |
 | `classify_hints(item)` | `ClassificationHints`: document type, court, file numbers |
 | `knowledge_servers()` | `list[MCPServerConfig]`: legislation / case-law MCP servers |
+| `redaction_patterns()` | `list[RedactionPattern]`: local personal data to pseudonymize before AI calls |
+
+### classify_hints
+
+Runs on every inbound item, before any AI call, on the subject, body and the text of
+attachments. Keep it deterministic (regular expressions, keyword lists): its result is
+shown to the model as a hint and drives automatic linking.
+
+- `file_numbers` are keyed like `Matter.file_numbers` (e.g. `{"esas": "2026/123"}`).
+  A number found here that matches exactly one open matter links the item to it
+  automatically, so only return numbers you are sure about.
+- Facts about official senders (e.g. the address an e-Tebligat notification comes
+  from) belong here only once verified against a real notification, never guessed.
+
+### redaction_patterns
+
+The core pseudonymizes e-mail addresses, IBANs (mod-97 checked), international phone
+numbers and the firm's client names. A pack adds what is local, e.g. national ID numbers
+with their check digits and national phone formats:
+
+```python
+RedactionPattern("TCKN", re.compile(r"(?<!\d)[1-9]\d{10}(?!\d)"), validate=tckn_is_valid)
+```
+
+`kind` becomes the placeholder (`[TCKN_1]`); `validate` rejects false positives.
 
 The entrypoint may be a class (instantiated with no arguments) or an object. It must have
 an `id` attribute equal to the manifest id.
