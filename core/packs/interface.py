@@ -6,6 +6,9 @@ These types are a first version; M3 (deadline engine) will refine DeadlineRule.
 """
 
 import enum
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date
 from typing import Any, Literal, Protocol, runtime_checkable
 
@@ -69,6 +72,23 @@ class ClassificationHints(BaseModel):
     suggested_rule_ids: list[str] = Field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class RedactionPattern:
+    """Personal data to replace with a placeholder before text is sent to a model.
+
+    ``kind`` becomes the placeholder label (``[KIND_1]``): upper-case ASCII letters only.
+    ``validate`` can reject false positives, e.g. by checking a check digit.
+    """
+
+    kind: str
+    pattern: re.Pattern[str]
+    validate: Callable[[str], bool] | None = None
+
+    def __post_init__(self) -> None:
+        if not re.fullmatch(r"[A-Z]+", self.kind):
+            raise ValueError(f"redaction kind must be upper-case letters: {self.kind!r}")
+
+
 class MCPServerConfig(BaseModel):
     """A knowledge server (legislation, case law) the AI assistant may query."""
 
@@ -91,3 +111,5 @@ class JurisdictionPack(Protocol):
     def classify_hints(self, item: InboundItemRead) -> ClassificationHints: ...
 
     def knowledge_servers(self) -> list[MCPServerConfig]: ...
+
+    def redaction_patterns(self) -> list[RedactionPattern]: ...
