@@ -1,0 +1,27 @@
+# Hand-labelled synthetic messages for measuring a real model (scripts/eval_classify.py).
+# Paths are relative to the repository root. Synthetic data only (CLAUDE.md §8).
+# "category" is what a lawyer would choose; "file_numbers" what must be found.
+- file: tests/fixtures/email/new_client.eml
+  category: new_client_inquiry
+  file_numbers: []
+- file: tests/fixtures/email/tebligat.eml
+  category: official_notice
+  file_numbers: ["2026/123"]
+- file: tests/fixtures/email/scanned_pdf.eml
+  category: other
+  file_numbers: []
+- file: tests/fixtures/email/reply.eml
+  category: existing_matter
+  file_numbers: ["2026/123"]
+- file: tests/fixtures/email/spam.eml
+  category: spam
+  file_numbers: []
+- file: tests/fixtures/email/html_only.eml
+  category: other
+  file_numbers: []
+- file: tests/fixtures/email/windows_1254.eml
+  category: new_client_inquiry
+  file_numbers: []
+- file: tests/fixtures/email/iso_8859_9.eml
+  category: other
+  file_numbers: []
