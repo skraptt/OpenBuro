@@ -27,6 +27,7 @@ class Pack:
     def holidays(self, year, region=None): return []
     def classify_hints(self, item): return None
     def knowledge_servers(self): return []
+    def redaction_patterns(self): return []
 """
 
 
