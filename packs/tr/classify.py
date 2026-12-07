@@ -9,6 +9,29 @@ import re
 from core.packs.interface import ClassificationHints
 
 _F = re.IGNORECASE | re.UNICODE
+
+# PDF text extraction (and some mail clients) often lose Turkish letters:
+# "GEREKÇELİ KARAR" arrives as "GEREKCELI KARAR". Word patterns accept both spellings.
+# "i" too: Turkish lower-casing turns an ASCII "I" into "ı" ("IDARE" → "ıdare").
+_ASCII_ALTERNATIVES = {
+    "ç": "[çc]",
+    "ğ": "[ğg]",
+    "ı": "[ıi]",
+    "i": "[iı]",
+    "ö": "[öo]",
+    "ş": "[şs]",
+    "ü": "[üu]",
+}
+
+
+def loose(pattern: str) -> str:
+    """Let every Turkish letter in a plain-word pattern also match its ASCII look-alike.
+
+    Only for patterns made of words and simple escapes (no character classes).
+    """
+    return "".join(_ASCII_ALTERNATIVES.get(ch, ch) for ch in pattern)
+
+
 _NUM = r"(\d{4})\s*/\s*(\d{1,7})"
 
 # "Esas No: 2026/123", "E. 2026/123", "2026/123 Esas", "2026/123 E."
@@ -30,7 +53,7 @@ FILE_NUMBER_PATTERNS: dict[str, list[re.Pattern[str]]] = {
     ],
 }
 
-_COURT_TYPES = (
+_COURT_TYPES = loose(
     r"asliye\s+hukuk|sulh\s+hukuk|asliye\s+ticaret|asliye\s+ceza|ağır\s+ceza|"
     r"iş|aile|tüketici|icra\s+hukuk|icra\s+ceza|kadastro|idare|vergi|"
     r"fikri\s+ve\s+sınai\s+haklar\s+hukuk|fikri\s+ve\s+sınai\s+haklar\s+ceza|çocuk"
@@ -40,23 +63,23 @@ COURT_PATTERNS = [
     re.compile(
         _PLACE + r"(?:\d{1,3}\s*\.\s*)?(?:" + _COURT_TYPES + r")\s+mahkemesi", _F | re.UNICODE
     ),
-    re.compile(_PLACE + r"(?:\d{1,3}\s*\.\s*)?sulh\s+ceza\s+hakimliği", _F),
+    re.compile(_PLACE + r"(?:\d{1,3}\s*\.\s*)?" + loose(r"sulh\s+ceza\s+hakimliği"), _F),
     re.compile(_PLACE + r"(?:\d{1,3}\s*\.\s*)?icra\s+dairesi", _F),
-    re.compile(_PLACE + r"bölge\s+(?:adliye|idare)\s+mahkemesi", _F),
-    re.compile(r"yargıtay\s+\d{1,2}\s*\.\s*(?:hukuk|ceza)\s+dairesi", _F),
-    re.compile(r"danıştay\s+\d{1,2}\s*\.\s*dairesi", _F),
+    re.compile(_PLACE + loose(r"bölge\s+(?:adliye|idare)\s+mahkemesi"), _F),
+    re.compile(loose(r"yargıtay\s+\d{1,2}\s*\.\s*(?:hukuk|ceza)\s+dairesi"), _F),
+    re.compile(loose(r"danıştay\s+\d{1,2}\s*\.\s*dairesi"), _F),
 ]
 
 # Most specific first.
 DOCUMENT_TYPES: list[tuple[str, re.Pattern[str]]] = [
-    ("odeme_emri", re.compile(r"ödeme\s+emri", _F)),
-    ("icra_emri", re.compile(r"icra\s+emri", _F)),
-    ("gerekceli_karar", re.compile(r"gerekçeli\s+karar", _F)),
-    ("ara_karar", re.compile(r"ara\s+karar", _F)),
-    ("durusma_davetiyesi", re.compile(r"duruşma\s+(?:davetiyesi|günü|tarihi)", _F)),
-    ("bilirkisi_raporu", re.compile(r"bilirkişi\s+rapor", _F)),
-    ("dava_dilekcesi", re.compile(r"dava\s+dilekçe", _F)),
-    ("cevap_dilekcesi", re.compile(r"cevap\s+dilekçe", _F)),
+    ("odeme_emri", re.compile(loose(r"ödeme\s+emri"), _F)),
+    ("icra_emri", re.compile(loose(r"icra\s+emri"), _F)),
+    ("gerekceli_karar", re.compile(loose(r"gerekçeli\s+karar"), _F)),
+    ("ara_karar", re.compile(loose(r"ara\s+karar"), _F)),
+    ("durusma_davetiyesi", re.compile(loose(r"duruşma\s+(?:davetiyesi|günü|tarihi)"), _F)),
+    ("bilirkisi_raporu", re.compile(loose(r"bilirkişi\s+rapor"), _F)),
+    ("dava_dilekcesi", re.compile(loose(r"dava\s+dilekçe"), _F)),
+    ("cevap_dilekcesi", re.compile(loose(r"cevap\s+dilekçe"), _F)),
     ("ihtarname", re.compile(r"ihtarname", _F)),
 ]
 NOTICE_WORDS = re.compile(r"tebli[ğg]|e-?tebligat|uyap", _F)
