@@ -28,8 +28,13 @@ class StoredFile:
     text: str
 
 
+def clean_text(value: str) -> str:
+    """PostgreSQL text and JSONB cannot hold NUL characters; mail and PDFs sometimes do."""
+    return value.replace("\x00", "")
+
+
 def _clip(value: str | None, field: str) -> str | None:
-    return value[: MAX_FIELD[field]] if value else value
+    return clean_text(value)[: MAX_FIELD[field]] if value else value
 
 
 def store_file(
@@ -44,7 +49,7 @@ def store_file(
     key = storage.save(data, filename)
     meta: dict[str, Any] = {
         "filename": safe_filename(filename),
-        "content_type": content_type,
+        "content_type": clean_text(content_type)[:200] if content_type else None,
         "size": len(data),
         "storage_key": key,
     }
@@ -53,7 +58,7 @@ def store_file(
         return StoredFile(meta, "")
     extraction = extract_text(data, content_type, filename)
     meta["text_status"] = extraction.status.value
-    return StoredFile(meta, extraction.text)
+    return StoredFile(meta, clean_text(extraction.text))
 
 
 def _exists(session: Session, channel: Channel, source: str, external_id: str) -> bool:
@@ -93,6 +98,62 @@ def _insert(session: Session, item: InboundItem, actor: Actor) -> InboundItem | 
     return item
 
 
+def _insert_or_discard(
+    session: Session,
+    item: InboundItem,
+    actor: Actor,
+    storage: FileStorage,
+    files: list[StoredFile],
+) -> InboundItem | None:
+    """Insert ``item``; if no row is written, remove its files so nothing is orphaned."""
+    try:
+        result = _insert(session, item, actor)
+    except Exception:
+        _discard(storage, files)
+        raise
+    if result is None:
+        _discard(storage, files)
+    return result
+
+
+def _discard(storage: FileStorage, files: list[StoredFile]) -> None:
+    for f in files:
+        storage.delete(f.meta["storage_key"])
+
+
+def quarantine_email(
+    session: Session,
+    raw: bytes,
+    *,
+    source: str,
+    storage: FileStorage,
+    actor: Actor,
+    error: str,
+) -> InboundItem | None:
+    """Keep a message that could not be stored normally, so it is never lost.
+
+    Only the raw message is saved, as a ``failed`` item with no parsed fields: the lawyer
+    sees it in the failed list and can open the original. Returns None if it is already
+    quarantined (same content).
+    """
+    external_id = f"sha256:{hashlib.sha256(raw).hexdigest()}"
+    if _exists(session, Channel.EMAIL, source, external_id):
+        return None
+    original = store_file(storage, raw, "original.eml", "message/rfc822", original=True)
+    item = InboundItem(
+        channel=Channel.EMAIL,
+        source=source,
+        external_id=external_id,
+        received_at=datetime.now(UTC),
+        attachments=[original.meta],
+        references=[],
+        extracted={},
+        status=InboundStatus.FAILED,
+        last_error=f"could not be stored: {error}"[:500],
+    )
+    return _insert_or_discard(session, item, actor, storage, [original])
+
+
 def _attachment_text(files: list[StoredFile]) -> str | None:
     parts = [
         f"--- {f.meta['filename']} ---\n{f.text}"
@@ -127,6 +188,7 @@ def ingest_email(
 
     original = store_file(storage, raw, "original.eml", "message/rfc822", original=True)
     files = [store_file(storage, a.data, a.filename, a.content_type) for a in parsed.attachments]
+    stored = [original, *files]
     item = InboundItem(
         channel=channel,
         source=source,
@@ -134,16 +196,18 @@ def ingest_email(
         sender=_clip(parsed.sender, "sender"),
         subject=_clip(parsed.subject, "subject"),
         received_at=parsed.date or datetime.now(UTC),
-        body_text=parsed.body_text or None,
+        body_text=clean_text(parsed.body_text) or None,
         attachments=[original.meta, *(f.meta for f in files)],
         attachment_text=_attachment_text(files),
         message_id=_clip(parsed.message_id, "message_id"),
         in_reply_to=_clip(parsed.in_reply_to, "message_id"),
-        references=[r for r in parsed.references if len(r) <= MAX_FIELD["message_id"]][-50:],
+        references=[clean_text(r) for r in parsed.references if len(r) <= MAX_FIELD["message_id"]][
+            -50:
+        ],
         extracted={},
         status=InboundStatus.NEW,
     )
-    return _insert(session, item, actor)
+    return _insert_or_discard(session, item, actor, storage, stored)
 
 
 def ingest_file(
@@ -173,4 +237,4 @@ def ingest_file(
         extracted={},
         status=InboundStatus.NEW,
     )
-    return _insert(session, item, actor)
+    return _insert_or_discard(session, item, actor, storage, [stored])

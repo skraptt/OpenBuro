@@ -108,6 +108,8 @@ def test_upload_rejects_other_types(api: TestClient, as_lawyer: dict[str, str]) 
     assert _upload(api, as_lawyer, "a.png", b"\x89PNG", "image/png").status_code == 415
     # The declared type and the name do not make a file a PDF: its content does.
     assert _upload(api, as_lawyer, "fake.pdf", b"\x89PNG", "application/pdf").status_code == 415
+    png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00"
+    assert _upload(api, as_lawyer, "fake.eml", png, "message/rfc822").status_code == 415
     assert _upload(api, as_lawyer, "a.pdf", b"", "application/pdf").status_code == 415
 
 

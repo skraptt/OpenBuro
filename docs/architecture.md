@@ -79,13 +79,18 @@ cannot suppress it. Uploads are recognized as PDF by their content, not by name 
 **IMAP** (`core/channels/email/imap.py`) opens the folder with `EXAMINE` and fetches with
 `BODY.PEEK[]`: the mailbox is never changed. `mailbox_cursors` stores UIDVALIDITY and the
 last UID; when UIDVALIDITY changes the folder is read again and the index drops duplicates.
+A message that cannot be stored (e.g. a database error on its content) does not block
+the ones after it: its raw message is kept as a `failed` item with no parsed fields and
+the cursor moves on. Files are removed again when their database row cannot be written.
+NUL characters, which PostgreSQL rejects, are stripped from text on the way in.
 
 **Worker** (`core/worker.py`) claims one pending item at a time (`processed_at IS NULL`,
 `FOR UPDATE SKIP LOCKED`), so several workers can run. The pipeline runs inside a
 savepoint: on error nothing of the attempt is kept, `attempts` grows, `next_attempt_at`
 backs off exponentially (30 s … 6 h) and after `OPENBURO_WORKER_MAX_ATTEMPTS` the item
 becomes `failed`. `last_error` holds the error type (and our own message for AI and
-storage errors); logs carry ids and error types only, never content.
+storage errors); logs carry ids and error types only, never content. The database engine
+uses `hide_parameters`, so a database error never copies values into a log.
 `POST /inbound/{id}/reprocess` queues an item again.
 
 **Classify** (`core/inbound/pipeline.py`, `core/ai/classify.py`): every loaded pack's

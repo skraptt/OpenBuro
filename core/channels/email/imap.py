@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from core.audit.service import Actor
 from core.config import Settings
-from core.inbound.ingest import ingest_email
+from core.inbound.ingest import ingest_email, quarantine_email
 from core.inbound.models import Channel, MailboxCursor
 from core.storage import FileStorage
 
@@ -143,14 +143,34 @@ def poll_mailbox(
         cursor.last_uid = 0
     created = 0
     for uid, raw in result.messages:
-        item = ingest_email(
-            session,
-            raw,
-            channel=Channel.EMAIL,
-            source=source,
-            storage=storage,
-            actor=Actor.system(),
-        )
+        try:
+            with session.begin_nested():
+                item = ingest_email(
+                    session,
+                    raw,
+                    channel=Channel.EMAIL,
+                    source=source,
+                    storage=storage,
+                    actor=Actor.system(),
+                )
+        except Exception as exc:
+            # One unreadable message must not block every message after it: keep the raw
+            # message as a failed item and move on. If even that fails, stop here and retry
+            # this UID on the next poll.
+            log.warning(
+                "mailbox %s: UID %d could not be stored (%s); kept as failed",
+                source,
+                uid,
+                type(exc).__name__,
+            )
+            item = quarantine_email(
+                session,
+                raw,
+                source=source,
+                storage=storage,
+                actor=Actor.system(),
+                error=type(exc).__name__,
+            )
         created += item is not None
         cursor.last_uid = uid
         cursor.updated_at = datetime.now(UTC)
