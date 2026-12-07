@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from core.audit.service import Actor, record
-from core.channels.email.parse import parse_email
+from core.channels.email.parse import ParsedEmail, parse_email
 from core.inbound.extract import TextStatus, extract_text
 from core.inbound.models import Channel, InboundItem, InboundStatus
 from core.storage import FileStorage, safe_filename
@@ -65,6 +65,12 @@ def _exists(session: Session, channel: Channel, source: str, external_id: str) -
     return session.scalar(stmt) is not None
 
 
+def _message_id_known(session: Session, parsed: ParsedEmail) -> bool:
+    message_id = _clip(parsed.message_id, "message_id")
+    stmt = select(InboundItem.id).where(InboundItem.message_id == message_id).limit(1)
+    return session.scalar(stmt) is not None
+
+
 def _insert(session: Session, item: InboundItem, actor: Actor) -> InboundItem | None:
     try:
         with session.begin_nested():
@@ -105,11 +111,18 @@ def ingest_email(
     storage: FileStorage,
     actor: Actor,
 ) -> InboundItem | None:
-    """Store one raw e-mail. Returns None if the same message is already stored."""
+    """Store one raw e-mail. Returns None if the same message is already stored.
+
+    A message uploaded by hand is also a duplicate when one with the same Message-ID
+    already came in through any channel. The reverse is not checked on purpose: mail
+    from the mailbox is always stored, so a forged Message-ID cannot suppress it.
+    """
     parsed = parse_email(raw)
     external_id = parsed.message_id or f"sha256:{hashlib.sha256(raw).hexdigest()}"
     external_id = external_id[: MAX_FIELD["external_id"]]
     if _exists(session, channel, source, external_id):
+        return None
+    if channel is Channel.UPLOAD and parsed.message_id and _message_id_known(session, parsed):
         return None
 
     original = store_file(storage, raw, "original.eml", "message/rfc822", original=True)

@@ -31,12 +31,9 @@ class Extraction:
     text: str = ""
 
 
-def is_pdf(content_type: str | None, filename: str | None, data: bytes) -> bool:
-    return (
-        content_type == "application/pdf"
-        or (filename or "").lower().endswith(".pdf")
-        or data.startswith(b"%PDF-")
-    )
+def is_pdf(data: bytes) -> bool:
+    """Judge by content, not by the declared type or name (readers allow leading bytes)."""
+    return b"%PDF-" in data[:1024]
 
 
 def extract_pdf_text(data: bytes) -> Extraction:
@@ -61,7 +58,7 @@ def extract_pdf_text(data: bytes) -> Extraction:
 
 
 def extract_text(data: bytes, content_type: str | None, filename: str | None) -> Extraction:
-    if is_pdf(content_type, filename, data):
+    if is_pdf(data):
         return extract_pdf_text(data)
     if content_type in ("text/plain", "text/csv"):
         for encoding in ("utf-8", "cp1254"):

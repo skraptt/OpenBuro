@@ -192,7 +192,7 @@ def upload(
             storage=storage,
             actor=actor,
         )
-    elif is_pdf(content_type, filename, data):
+    elif is_pdf(data):
         item = ingest_file(
             session,
             data,
@@ -206,6 +206,6 @@ def upload(
         raise UnsupportedMediaError("only .eml messages and PDF documents can be uploaded")
     if item is None:
         session.rollback()
-        raise ConflictError("this file was already uploaded")
+        raise ConflictError("this message or file was already received")
     session.commit()
     return item

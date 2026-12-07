@@ -283,3 +283,42 @@ def test_ai_output_is_clamped() -> None:
         suggested_actions=[],
     ).clean()
     assert (raw.confidence, raw.summary, raw.file_numbers) == (1.0, "x", ["2026/1"])
+
+
+def test_rejecting_one_of_two_matters_only_suggests_the_other(
+    db: Session, storage: FileStorage, packs: dict[str, LoadedPack]
+) -> None:
+    client = add_client(db, email="zeynep.deneme@posta.test")
+    first = add_matter(db, client, title="birinci")
+    item = receive(db, storage, "new_client.eml")
+    process_item(db, item, PipelineContext(packs=packs))
+    assert (item.matter_id, item.link_method) == (first.id, LinkMethod.CLIENT_EMAIL)
+
+    second = add_matter(db, client, title="ikinci")
+    item.matter_id, item.link_method = None, None
+    item.extracted = item.extracted | {"rejected_matter_ids": [str(first.id)]}
+    process_item(db, item, PipelineContext(packs=packs))
+    assert item.matter_id is None
+    assert item.suggested_matter_id == second.id
+
+
+def test_rejected_file_number_match_leaves_only_a_suggestion(
+    db: Session, storage: FileStorage, packs: dict[str, LoadedPack]
+) -> None:
+    rejected = add_matter(db, file_numbers={"esas": "2026/123"})
+    other = add_matter(db, file_numbers={"esas": "2026/123"})
+    item = receive(db, storage, "tebligat.eml")
+    item.extracted = {"rejected_matter_ids": [str(rejected.id)]}
+    process_item(db, item, PipelineContext(packs=packs))
+    assert item.matter_id is None
+    assert item.suggested_matter_id == other.id
+
+
+def test_single_rejected_match_is_not_linked_again(
+    db: Session, storage: FileStorage, packs: dict[str, LoadedPack]
+) -> None:
+    rejected = add_matter(db, file_numbers={"esas": "2026/123"})
+    item = receive(db, storage, "tebligat.eml")
+    item.extracted = {"rejected_matter_ids": [str(rejected.id)]}
+    process_item(db, item, PipelineContext(packs=packs))
+    assert item.matter_id is None and item.suggested_matter_id is None

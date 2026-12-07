@@ -4,7 +4,10 @@ from typing import Any
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from core.inbound.models import InboundItem, InboundStatus, LinkMethod
+from core.audit.service import Actor
+from core.inbound.ingest import ingest_email
+from core.inbound.models import Channel, InboundItem, InboundStatus, LinkMethod
+from core.storage import FileStorage
 from tests.conftest import load_eml
 from tests.factories import make_inbound, make_matter
 from tests.pdfgen import build_pdf
@@ -103,6 +106,8 @@ def test_upload_pdf(api: TestClient, as_lawyer: dict[str, str]) -> None:
 
 def test_upload_rejects_other_types(api: TestClient, as_lawyer: dict[str, str]) -> None:
     assert _upload(api, as_lawyer, "a.png", b"\x89PNG", "image/png").status_code == 415
+    # The declared type and the name do not make a file a PDF: its content does.
+    assert _upload(api, as_lawyer, "fake.pdf", b"\x89PNG", "application/pdf").status_code == 415
     assert _upload(api, as_lawyer, "a.pdf", b"", "application/pdf").status_code == 415
 
 
@@ -173,3 +178,36 @@ def _suggest(db: Session, item_id: str, matter_id: str) -> None:
     row.suggested_matter_id = uuid.UUID(matter_id)
     row.link_method = LinkMethod.CLIENT_EMAIL
     db.flush()
+
+
+def test_upload_of_a_message_already_received_by_email(
+    api: TestClient, as_lawyer: dict[str, str], db: Session, storage: FileStorage
+) -> None:
+    received = ingest_email(
+        db,
+        load_eml("tebligat.eml"),
+        channel=Channel.EMAIL,
+        source="office-mailbox",
+        storage=storage,
+        actor=Actor.system(),
+    )
+    assert received is not None
+    resp = _upload(api, as_lawyer, "tebligat.eml", load_eml("tebligat.eml"), "message/rfc822")
+    assert resp.status_code == 409
+
+
+def test_mailbox_message_is_stored_even_if_uploaded_before(
+    api: TestClient, as_lawyer: dict[str, str], db: Session, storage: FileStorage
+) -> None:
+    """A forged or earlier upload must never suppress mail from the mailbox."""
+    resp = _upload(api, as_lawyer, "tebligat.eml", load_eml("tebligat.eml"), "message/rfc822")
+    assert resp.status_code == 201
+    received = ingest_email(
+        db,
+        load_eml("tebligat.eml"),
+        channel=Channel.EMAIL,
+        source="office-mailbox",
+        storage=storage,
+        actor=Actor.system(),
+    )
+    assert received is not None

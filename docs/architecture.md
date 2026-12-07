@@ -71,7 +71,10 @@ attachment under `OPENBURO_STORAGE_DIR`, extracts text from PDFs that have a tex
 (scanned PDFs get `text_status: no_text`; OCR is a later milestone) and keeps the
 conversation headers (`message_id`, `in_reply_to`, `references`). The unique index on
 `(channel, source, external_id)` makes ingest idempotent; `external_id` is the
-Message-ID, or a SHA-256 of the content when there is none.
+Message-ID, or a SHA-256 of the content when there is none. An uploaded `.eml` whose
+Message-ID already came in through any channel is refused (409). The reverse is not
+checked on purpose: mail from the mailbox is always stored, so a forged or earlier upload
+cannot suppress it. Uploads are recognized as PDF by their content, not by name or type.
 
 **IMAP** (`core/channels/email/imap.py`) opens the folder with `EXAMINE` and fetches with
 `BODY.PEEK[]`: the mailbox is never changed. `mailbox_cursors` stores UIDVALIDITY and the
@@ -101,6 +104,9 @@ declines, the classification is left to the lawyer.
 | Sender is a client with exactly one open matter | linked (`client_email`) |
 | AI-found file number, exactly one open matter | suggestion |
 | Sender is a client with several open matters | suggestion (most recently updated) |
+
+"Exactly one" counts the matters a lawyer rejected for this item too: after rejecting
+one of two candidates, the other is suggested, never linked automatically.
 
 Automatic links are audited (`inbound.link.auto`) and can be undone with
 `POST /inbound/{id}/link/reject`; a suggestion is confirmed or rejected with
