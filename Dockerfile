@@ -18,7 +18,11 @@ COPY migrations ./migrations
 COPY core ./core
 COPY packs ./packs
 
-RUN useradd --system --uid 10001 openburo
+RUN useradd --system --uid 10001 openburo \
+    && mkdir -p /var/lib/openburo/files \
+    && chown -R openburo /var/lib/openburo \
+    && chmod 700 /var/lib/openburo/files
+ENV OPENBURO_STORAGE_DIR=/var/lib/openburo/files
 USER openburo
 
 EXPOSE 8000

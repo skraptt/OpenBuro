@@ -1,6 +1,9 @@
-"""Türkiye pack, v0: a stub that satisfies the pack interface.
+"""Türkiye pack.
 
-Planned content (see CLAUDE.md §7):
+v1 (M2): classification hints (esas / karar / icra dosya numbers, court names,
+document types) and redaction patterns (T.C. Kimlik No, Turkish phone numbers).
+
+Planned (see CLAUDE.md §7):
 - M3: resmi tatiller incl. arife half-days, adli tatil (20 Temmuz – 31 Ağustos),
   common HMK / İİK / CMK / İYUK deadline rules.
 - Sources: e-Tebligat / KEP mailbox first. No UYAP access until the legal
@@ -14,8 +17,12 @@ from core.packs.interface import (
     DeadlineRule,
     Holiday,
     MCPServerConfig,
+    RedactionPattern,
     Source,
 )
+
+from .classify import classify_text
+from .redaction import PATTERNS
 
 
 class TurkeyPack:
@@ -31,7 +38,13 @@ class TurkeyPack:
         return []
 
     def classify_hints(self, item: InboundItemRead) -> ClassificationHints:
-        return ClassificationHints()
+        text = "\n".join(
+            part for part in (item.subject, item.body_text, item.attachment_text) if part
+        )
+        return classify_text(text)
 
     def knowledge_servers(self) -> list[MCPServerConfig]:
         return []
+
+    def redaction_patterns(self) -> list[RedactionPattern]:
+        return list(PATTERNS)

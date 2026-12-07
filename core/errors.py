@@ -18,3 +18,7 @@ class ConflictError(DomainError):
 
 class ForbiddenError(DomainError):
     """The actor may not perform this action (e.g. an AI trying to approve its own proposal)."""
+
+
+class UnsupportedMediaError(DomainError):
+    """An uploaded file has a type the system cannot take in."""
