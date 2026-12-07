@@ -1,3 +1,6 @@
+from typing import Any
+
+import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -42,7 +45,12 @@ def test_ingest_email_with_pdf(db: Session, storage: FileStorage) -> None:
     [event] = db.scalars(select(AuditEvent).where(AuditEvent.entity_id == item.id))
     assert event.action == "inbound.receive"
     # The audit log holds metadata only, never content.
-    assert event.detail == {"channel": "email", "source": SOURCE, "attachments": 2}
+    assert event.detail == {
+        "channel": "email",
+        "source": SOURCE,
+        "attachments": 2,
+        "status": "new",
+    }
 
 
 def test_scanned_pdf_is_marked_no_text(db: Session, storage: FileStorage) -> None:
@@ -124,8 +132,6 @@ def test_uidvalidity_change_rereads_without_duplicates(db: Session, storage: Fil
 def test_wrong_password_is_reported(db: Session, storage: FileStorage) -> None:
     import imaplib
 
-    import pytest
-
     with FakeImapServer({}) as server:
         mailbox = ImapMailbox(
             MailboxConfig(
@@ -134,3 +140,90 @@ def test_wrong_password_is_reported(db: Session, storage: FileStorage) -> None:
         )
         with pytest.raises(imaplib.IMAP4.error):
             poll_mailbox(db, mailbox, source=SOURCE, storage=storage)
+
+
+NUL_MAIL = (
+    b"From: Deneme <deneme@posta.test>\r\nSubject: bo\x00zuk\r\n"
+    b"Message-ID: <nul-1@posta.test>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n"
+    b"metin\x00devam\r\n"
+)
+
+
+def test_nul_characters_are_removed(db: Session, storage: FileStorage) -> None:
+    item = ingest_email(
+        db, NUL_MAIL, channel=Channel.EMAIL, source=SOURCE, storage=storage, actor=Actor.system()
+    )
+    assert item is not None
+    db.flush()
+    assert item.body_text == "metindevam"
+    assert "\x00" not in (item.subject or "")
+
+
+def _stored_files(storage: FileStorage) -> list[str]:
+    return [p.name for p in storage.root.rglob("*") if p.is_file()] if storage.root.exists() else []
+
+
+def test_files_are_removed_when_the_row_cannot_be_written(
+    db: Session, storage: FileStorage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import core.inbound.ingest as ingest
+
+    def broken(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("database refused")
+
+    monkeypatch.setattr(ingest, "_insert", broken)
+    with pytest.raises(RuntimeError):
+        _ingest(db, storage, "tebligat.eml")
+    assert _stored_files(storage) == []
+
+
+def test_unstorable_message_does_not_block_the_mailbox(
+    db: Session, storage: FileStorage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import core.channels.email.imap as imap
+
+    real = ingest_email
+
+    def flaky(session: Session, raw: bytes, **kwargs: Any) -> InboundItem | None:
+        if raw == load_eml("spam.eml"):
+            raise ValueError("cannot store this one")
+        return real(session, raw, **kwargs)
+
+    monkeypatch.setattr(imap, "ingest_email", flaky)
+    messages = {1: load_eml("spam.eml"), 2: load_eml("new_client.eml")}
+    with FakeImapServer(messages) as server:
+        mailbox = _mailbox(server)
+        assert poll_mailbox(db, mailbox, source=SOURCE, storage=storage) == 2
+        cursor = db.get(MailboxCursor, SOURCE)
+        assert cursor is not None and cursor.last_uid == 2
+        # The quarantined message is kept once, not again on the next poll.
+        assert poll_mailbox(db, mailbox, source=SOURCE, storage=storage) == 0
+
+    items = {i.status: i for i in db.scalars(select(InboundItem))}
+    failed = items[InboundStatus.FAILED]
+    assert failed.last_error == "could not be stored: ValueError"
+    assert failed.subject is None and failed.body_text is None  # nothing parsed is kept
+    assert storage.read(failed.attachments[0]["storage_key"]) == load_eml("spam.eml")
+    assert items[InboundStatus.NEW].message_id == "<new-client-1@posta.test>"
+    [receive] = db.scalars(select(AuditEvent).where(AuditEvent.entity_id == failed.id))
+    assert receive.detail["status"] == "failed"
+
+
+def test_database_errors_do_not_log_parameters() -> None:
+    from core.db import get_engine
+
+    assert get_engine().hide_parameters is True
+
+
+def test_nul_in_message_id(db: Session, storage: FileStorage) -> None:
+    raw = b"From: a@posta.test\r\nMessage-ID: <nul-\x00id@posta.test>\r\n\r\nbody\r\n"
+    for channel in (Channel.EMAIL, Channel.UPLOAD):
+        item = ingest_email(
+            db, raw, channel=channel, source=SOURCE, storage=storage, actor=Actor.system()
+        )
+        db.flush()
+        if channel is Channel.EMAIL:
+            assert item is not None
+            assert item.external_id == item.message_id == "<nul-id@posta.test>"
+        else:
+            assert item is None  # same message already received by e-mail

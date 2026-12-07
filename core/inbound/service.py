@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from core.audit.service import Actor, record
+from core.channels.email.parse import parse_email
 from core.errors import ConflictError, NotFoundError, UnsupportedMediaError
 from core.inbound.extract import is_pdf
 from core.inbound.ingest import ingest_email, ingest_file
@@ -184,6 +185,9 @@ def upload(
     if not data:
         raise UnsupportedMediaError("the uploaded file is empty")
     if (filename or "").lower().endswith(".eml") or content_type == "message/rfc822":
+        parsed = parse_email(data)
+        if not (parsed.sender or parsed.subject or parsed.message_id or parsed.date):
+            raise UnsupportedMediaError("the uploaded .eml file is not an e-mail message")
         item = ingest_email(
             session,
             data,
@@ -192,7 +196,7 @@ def upload(
             storage=storage,
             actor=actor,
         )
-    elif is_pdf(content_type, filename, data):
+    elif is_pdf(data):
         item = ingest_file(
             session,
             data,
@@ -206,6 +210,6 @@ def upload(
         raise UnsupportedMediaError("only .eml messages and PDF documents can be uploaded")
     if item is None:
         session.rollback()
-        raise ConflictError("this file was already uploaded")
+        raise ConflictError("this message or file was already received")
     session.commit()
     return item

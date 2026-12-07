@@ -101,23 +101,28 @@ def find_link(
     if thread is not None and thread not in excluded:
         return LinkCandidate(thread, LinkMethod.THREAD, auto=True)
 
-    by_number = [m for m in _matters_by_file_number(session, exact_numbers) if m not in excluded]
-    if len(by_number) == 1:
-        return LinkCandidate(by_number[0], LinkMethod.FILE_NUMBER, auto=True)
+    # "Exactly one" is judged before rejected matters are removed: when a lawyer rejects
+    # one of two candidates, the other one is only suggested, never linked silently.
+    all_by_number = _matters_by_file_number(session, exact_numbers)
+    if len(all_by_number) == 1 and all_by_number[0] not in excluded:
+        return LinkCandidate(all_by_number[0], LinkMethod.FILE_NUMBER, auto=True)
 
-    address = sender_address(item.sender)
-    by_sender = [m for m in _matters_of_sender(session, address) if m not in excluded]
-    if len(by_sender) == 1:
-        return LinkCandidate(by_sender[0], LinkMethod.CLIENT_EMAIL, auto=True)
+    all_by_sender = _matters_of_sender(session, sender_address(item.sender))
+    if len(all_by_sender) == 1 and all_by_sender[0] not in excluded:
+        return LinkCandidate(all_by_sender[0], LinkMethod.CLIENT_EMAIL, auto=True)
 
+    by_number = [m for m in all_by_number if m not in excluded]
+    by_sender = [m for m in all_by_sender if m not in excluded]
     by_ai_number = [m for m in _matters_by_file_number(session, ai_numbers) if m not in excluded]
     if len(by_ai_number) == 1:
         return LinkCandidate(by_ai_number[0], LinkMethod.FILE_NUMBER, auto=False)
-    # Several open matters share the number found by the pack: suggest only if the sender
-    # narrows it down to one of them.
+    # Several open matters share the number found by the pack: suggest one if the sender
+    # or the lawyer's earlier rejections narrow it down.
     common = [m for m in by_number if m in by_sender]
     if len(common) == 1:
         return LinkCandidate(common[0], LinkMethod.FILE_NUMBER, auto=False)
+    if len(by_number) == 1:
+        return LinkCandidate(by_number[0], LinkMethod.FILE_NUMBER, auto=False)
     if by_sender:
         return LinkCandidate(by_sender[0], LinkMethod.CLIENT_EMAIL, auto=False)
     return None

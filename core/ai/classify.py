@@ -72,17 +72,29 @@ class ClassificationOutput(BaseModel):
     suggested_actions: list[SuggestedAction]
 
     def clean(self) -> "ClassificationOutput":
-        return self.model_copy(
+        # PostgreSQL cannot store NUL characters; a model can echo them from the input.
+        cleaned = type(self).model_validate(_strip_nul(self.model_dump(mode="json")))
+        return cleaned.model_copy(
             update={
-                "confidence": min(1.0, max(0.0, self.confidence)),
-                "summary": self.summary.strip()[:2000],
-                "file_numbers": [n.strip()[:100] for n in self.file_numbers if n.strip()][:20],
-                "deadline_mentions": self.deadline_mentions[:20],
+                "confidence": min(1.0, max(0.0, cleaned.confidence)),
+                "summary": cleaned.summary.strip()[:2000],
+                "file_numbers": [n.strip()[:100] for n in cleaned.file_numbers if n.strip()][:20],
+                "deadline_mentions": cleaned.deadline_mentions[:20],
                 "suggested_actions": []
-                if self.category is Classification.SPAM
-                else self.suggested_actions[:3],
+                if cleaned.category is Classification.SPAM
+                else cleaned.suggested_actions[:3],
             }
         )
+
+
+def _strip_nul(value: Any) -> Any:
+    if isinstance(value, str):
+        return value.replace("\x00", "")
+    if isinstance(value, list):
+        return [_strip_nul(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _strip_nul(v) for k, v in value.items()}
+    return value
 
 
 class ItemForAI(BaseModel):

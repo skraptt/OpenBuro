@@ -55,6 +55,10 @@ class FileStorage:
             raise StorageError(f"no stored file for key {key!r}")
         return path.read_bytes()
 
+    def delete(self, key: str) -> None:
+        """Remove a stored file (used when the database row for it could not be written)."""
+        self._path(key).unlink(missing_ok=True)
+
     def _path(self, key: str) -> Path:
         if not key or key.startswith("/") or "\\" in key or "\x00" in key:
             raise StorageError("invalid storage key")

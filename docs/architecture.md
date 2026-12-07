@@ -71,18 +71,26 @@ attachment under `OPENBURO_STORAGE_DIR`, extracts text from PDFs that have a tex
 (scanned PDFs get `text_status: no_text`; OCR is a later milestone) and keeps the
 conversation headers (`message_id`, `in_reply_to`, `references`). The unique index on
 `(channel, source, external_id)` makes ingest idempotent; `external_id` is the
-Message-ID, or a SHA-256 of the content when there is none.
+Message-ID, or a SHA-256 of the content when there is none. An uploaded `.eml` whose
+Message-ID already came in through any channel is refused (409). The reverse is not
+checked on purpose: mail from the mailbox is always stored, so a forged or earlier upload
+cannot suppress it. Uploads are recognized as PDF by their content, not by name or type.
 
 **IMAP** (`core/channels/email/imap.py`) opens the folder with `EXAMINE` and fetches with
 `BODY.PEEK[]`: the mailbox is never changed. `mailbox_cursors` stores UIDVALIDITY and the
 last UID; when UIDVALIDITY changes the folder is read again and the index drops duplicates.
+A message that cannot be stored (e.g. a database error on its content) does not block
+the ones after it: its raw message is kept as a `failed` item with no parsed fields and
+the cursor moves on. Files are removed again when their database row cannot be written.
+NUL characters, which PostgreSQL rejects, are stripped from text on the way in.
 
 **Worker** (`core/worker.py`) claims one pending item at a time (`processed_at IS NULL`,
 `FOR UPDATE SKIP LOCKED`), so several workers can run. The pipeline runs inside a
 savepoint: on error nothing of the attempt is kept, `attempts` grows, `next_attempt_at`
 backs off exponentially (30 s … 6 h) and after `OPENBURO_WORKER_MAX_ATTEMPTS` the item
 becomes `failed`. `last_error` holds the error type (and our own message for AI and
-storage errors); logs carry ids and error types only, never content.
+storage errors); logs carry ids and error types only, never content. The database engine
+uses `hide_parameters`, so a database error never copies values into a log.
 `POST /inbound/{id}/reprocess` queues an item again.
 
 **Classify** (`core/inbound/pipeline.py`, `core/ai/classify.py`): every loaded pack's
@@ -101,6 +109,9 @@ declines, the classification is left to the lawyer.
 | Sender is a client with exactly one open matter | linked (`client_email`) |
 | AI-found file number, exactly one open matter | suggestion |
 | Sender is a client with several open matters | suggestion (most recently updated) |
+
+"Exactly one" counts the matters a lawyer rejected for this item too: after rejecting
+one of two candidates, the other is suggested, never linked automatically.
 
 Automatic links are audited (`inbound.link.auto`) and can be undone with
 `POST /inbound/{id}/link/reject`; a suggestion is confirmed or rejected with

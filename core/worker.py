@@ -9,6 +9,7 @@ error types only, never message content.
 
 import logging
 import signal
+import sys
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -17,7 +18,10 @@ from types import FrameType
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from core.ai.base import AIError
+# Register every model with SQLAlchemy. The worker imports no API router, so without this
+# the users table is unknown and every flush fails on the audit log's foreign key to it.
+import core.models  # noqa: F401
+from core.ai.base import AIConfigError, AIError
 from core.ai.factory import build_provider
 from core.audit.service import Actor, record
 from core.channels.email.imap import ImapMailbox, MailboxConfig, MailboxError, poll_mailbox
@@ -25,7 +29,7 @@ from core.config import Settings, get_settings
 from core.db import _session_factory
 from core.inbound.models import InboundItem, InboundStatus
 from core.inbound.pipeline import PipelineContext, process_item
-from core.packs.loader import discover
+from core.packs.loader import PackLoadError, discover
 from core.storage import FileStorage, StorageError
 
 log = logging.getLogger("openburo.worker")
@@ -153,9 +157,13 @@ class Worker:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     settings = get_settings()
-    # Fails loudly on a broken pack or on unsafe AI settings (external provider without opt-in).
-    packs = discover(settings.packs_dir, settings.enabled_pack_ids())
-    provider = build_provider(settings)
+    # Refuse to start on a broken pack or unsafe AI settings (external provider without opt-in).
+    try:
+        packs = discover(settings.packs_dir, settings.enabled_pack_ids())
+        provider = build_provider(settings)
+    except (PackLoadError, AIConfigError) as exc:
+        log.error("cannot start: %s", exc)
+        sys.exit(2)
     config = MailboxConfig.from_settings(settings)
     worker = Worker(
         settings,
