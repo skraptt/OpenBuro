@@ -20,6 +20,7 @@ See CLAUDE.md §3 for the target picture. This page describes what exists now.
 | `core/storage.py` | Attachment storage on the firm's own disk |
 | `core/worker.py` | Background worker: `python -m core.worker` |
 | `core/deadlines/calc.py` | Country-neutral date arithmetic and holiday lookup for deadline rules |
+| `core/packs/conformance.py` | Checks every jurisdiction pack must pass (`python -m core.packs.conformance`) |
 | `packs/<id>/` | Jurisdiction packs |
 | `migrations/` | Alembic migrations |
 
@@ -219,3 +220,31 @@ lawyer computes the deadline with the real date.
 - **Service date estimate.** For a notice received by e-mail, the estimate is the e-mail's
   date in Türkiye + 5 days (E-Tebligat Yön. m. 9/6). It is marked TAHMİNİDİR and must be
   checked in UETS. Uploads get no estimate.
+
+## Several jurisdictions
+
+The core knows no country. Everything national lives in a pack (see
+`docs/writing-a-pack.md`):
+- counting rules, holidays and court recess, rules and their sources;
+- file number formats (`normalize_file_number`) and court names;
+- national personal data patterns;
+- how a document was served (`estimate_service_date`).
+
+A firm can load several packs:
+- a matter's `pack_id` decides which pack handles it;
+- file numbers are only compared within one jurisdiction;
+- an unlinked notice claimed by more than one pack gets no automatic deadline;
+- `Matter.court` and `Matter.region` carry what regional rules need.
+
+Pack manifests declare `interface_version` and a `timezone`. Rules carry `source_url`,
+hand-computed `examples` and `verified_by`. Every pack must pass
+`core.packs.conformance`. Packs can live in other repositories (Apache-2.0 allowed) and
+are loaded from `OPENBURO_PACKS_DIR`.
+
+**Process for a new country.**
+1. A lawyer of that country becomes the pack maintainer and signs off the rules.
+2. Rules are read from an official legal source and cited with its address.
+3. Automated access to official channels (UYAP, beA, ...) waits until its legal and
+   technical conditions are clear; mail-based channels come first.
+4. The data protection law of that country is reviewed: defaults for external AI and
+   redaction.

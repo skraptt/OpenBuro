@@ -89,6 +89,17 @@ def _normalize(year: str, number: str) -> str:
     return f"{int(year)}/{int(number)}"
 
 
+_NUMBER_ONLY = re.compile(r"\s*" + _NUM + r"\s*")
+
+
+def normalize_file_number(value: str) -> str:
+    """'2026 / 0123' → '2026/123'. Other formats: case- and whitespace-insensitive."""
+    match = _NUMBER_ONLY.fullmatch(value)
+    if match:
+        return _normalize(match.group(1), match.group(2))
+    return re.sub(r"\s+", "", value).casefold()
+
+
 def find_file_numbers(text: str) -> dict[str, str]:
     found: dict[str, str] = {}
     for kind, patterns in FILE_NUMBER_PATTERNS.items():

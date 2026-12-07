@@ -29,8 +29,9 @@ class DeadlineCompute(BaseModel):
     rule_id: str = Field(max_length=100)
     trigger_date: date
     matter_id: uuid.UUID | None = None
-    # Overrides the matter's setting; defaults to the matter's (or False without a matter).
+    # These override the matter's settings; without a matter they default to False / None.
     court_recess_exempt: bool | None = None
+    region: str | None = Field(default=None, max_length=32)
 
 
 class DeadlineFromRule(DeadlineCompute):

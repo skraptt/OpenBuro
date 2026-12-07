@@ -32,6 +32,16 @@ class DurationUnit(enum.StrEnum):
     YEARS = "years"
 
 
+class DeadlineExample(BaseModel):
+    """A hand-computed case: the pack conformance check recomputes it on every run."""
+
+    trigger: date
+    due: date
+    court_recess_exempt: bool = False
+    region: str | None = None
+    note: str = ""
+
+
 class DeadlineRule(BaseModel):
     """How one procedural deadline is computed."""
 
@@ -41,8 +51,18 @@ class DeadlineRule(BaseModel):
     trigger: str  # the event that starts the period, e.g. "service_of_judgment"
     length: int = Field(gt=0)
     unit: DurationUnit
+    # "after": the act must happen within the period after the trigger (most deadlines).
+    # "before": at the latest this long before the trigger (e.g. a hearing date).
+    direction: Literal["after", "before"] = "after"
+    # "calendar" days, or "business" days (only working days count).
+    counting: Literal["calendar", "business"] = "calendar"
     # Pack-specific counting rules (which law's counting and recess rules apply, ...).
     params: dict[str, Any] = Field(default_factory=dict)
+    # Where the legal text can be read, and who checked the rule against it.
+    source_url: str | None = None
+    verified_by: str | None = None  # a lawyer of the jurisdiction, e.g. "Av. Ad Soyad"
+    verified_on: date | None = None
+    examples: list[DeadlineExample] = Field(default_factory=list)
 
 
 class DeadlineContext(BaseModel):
@@ -69,6 +89,8 @@ class DeadlineComputation(BaseModel):
     due_date: date
     steps: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    # Set by the core from the rule: has a lawyer checked this rule? (Not the pack's call.)
+    rule_verified: bool = False
 
 
 class ServiceDateEstimate(BaseModel):
@@ -155,4 +177,8 @@ class JurisdictionPack(Protocol):
 
     def estimate_service_date(self, item: InboundItemRead) -> ServiceDateEstimate | None:
         """When was this item legally served? None if the pack cannot tell."""
+        ...
+
+    def normalize_file_number(self, value: str) -> str:
+        """Canonical form of an official file number, so that equal numbers compare equal."""
         ...

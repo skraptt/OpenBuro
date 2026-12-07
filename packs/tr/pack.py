@@ -27,7 +27,7 @@ from core.packs.interface import (
 )
 
 from . import calendar, deadlines
-from .classify import classify_text
+from .classify import classify_text, normalize_file_number
 from .redaction import PATTERNS
 
 
@@ -65,3 +65,6 @@ class TurkeyPack:
 
     def estimate_service_date(self, item: InboundItemRead) -> ServiceDateEstimate | None:
         return deadlines.estimate_service_date(item)
+
+    def normalize_file_number(self, value: str) -> str:
+        return normalize_file_number(value)

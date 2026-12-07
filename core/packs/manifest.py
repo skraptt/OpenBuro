@@ -1,9 +1,13 @@
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 PACK_ID_PATTERN = r"^[a-z]{2}(-[a-z0-9]+)*$"
+# Version of the JurisdictionPack interface this core implements. A pack declares the
+# version it was written for; the loader refuses packs written for a newer interface.
+INTERFACE_VERSION = 1
 
 
 class ManifestError(Exception):
@@ -24,6 +28,19 @@ class PackManifest(BaseModel):
     license: str | None = None
     # "<module>:<attribute>" inside the pack directory, e.g. "pack:TurkeyPack".
     entrypoint: str = Field(pattern=r"^[A-Za-z_][\w.]*:[A-Za-z_]\w*$")
+    interface_version: int = Field(default=1, ge=1)
+    # IANA time zone of the jurisdiction's courts, e.g. "Europe/Istanbul". Used to turn
+    # the time something arrived into the local calendar day.
+    timezone: str = "UTC"
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(f"unknown time zone {value!r}") from exc
+        return value
 
 
 def read_manifest(path: Path) -> PackManifest:

@@ -6,3 +6,5 @@ version: 0.1.0
 maintainer: OpenBüro contributors
 license: AGPL-3.0-only
 entrypoint: pack:TurkeyPack
+interface_version: 1
+timezone: Europe/Istanbul

@@ -22,7 +22,7 @@ from core.ai.redact import Redactor
 from core.channels.email.parse import parse_email
 from core.config import REPO_ROOT, get_settings
 from core.inbound.extract import TextStatus, extract_text
-from core.inbound.linking import normalize_file_number
+from core.inbound.linking import generic_file_number
 from core.packs.loader import discover
 
 
@@ -46,6 +46,11 @@ def main() -> int:
 
     packs = discover(settings.packs_dir, settings.enabled_pack_ids())
     patterns = [p for lp in packs.values() for p in lp.pack.redaction_patterns()]
+    normalize = (
+        next(iter(packs.values())).pack.normalize_file_number
+        if len(packs) == 1
+        else generic_file_number
+    )
     confusion: Counter[tuple[str, str]] = Counter()
     numbers_ok = tokens_in = tokens_out = 0
     for case in cases:
@@ -71,8 +76,8 @@ def main() -> int:
             continue
         got = outcome.output.category.value
         confusion[(case["category"], got)] += 1
-        expected_numbers = {normalize_file_number(n) for n in case["file_numbers"]}
-        found = {normalize_file_number(n) for n in outcome.output.file_numbers}
+        expected_numbers = {normalize(n) for n in case["file_numbers"]}
+        found = {normalize(n) for n in outcome.output.file_numbers}
         numbers_ok += expected_numbers <= found
         tokens_in += outcome.result.input_tokens or 0
         tokens_out += outcome.result.output_tokens or 0

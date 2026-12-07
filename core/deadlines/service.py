@@ -123,20 +123,33 @@ def compute(
     session: Session, packs: dict[str, LoadedPack], data: DeadlineCompute
 ) -> DeadlineComputation:
     """Preview a deadline from a pack rule. Nothing is stored."""
-    exempt = data.court_recess_exempt
-    if exempt is None:
-        exempt = (
-            get_matter(session, data.matter_id).court_recess_exempt if data.matter_id else False
-        )
-    elif data.matter_id is not None:
-        get_matter(session, data.matter_id)
-    pack = _pack(packs, data.pack_id)
+    matter = get_matter(session, data.matter_id) if data.matter_id else None
+    context = DeadlineContext(
+        court_recess_exempt=data.court_recess_exempt
+        if data.court_recess_exempt is not None
+        else bool(matter and matter.court_recess_exempt),
+        region=data.region if data.region is not None else (matter.region if matter else None),
+    )
+    return compute_with(
+        _pack(packs, data.pack_id), data.pack_id, data.rule_id, data.trigger_date, context
+    )
+
+
+def compute_with(
+    pack: JurisdictionPack,
+    pack_id: str,
+    rule_id: str,
+    trigger: date,
+    context: DeadlineContext,
+) -> DeadlineComputation:
+    """Run a pack's computation and record whether a lawyer verified the rule."""
     try:
-        return pack.compute_deadline(
-            data.rule_id, data.trigger_date, DeadlineContext(court_recess_exempt=exempt)
-        )
+        computation = pack.compute_deadline(rule_id, trigger, context)
     except KeyError as exc:
-        raise NotFoundError("deadline rule", f"{data.pack_id}/{data.rule_id}") from exc
+        raise NotFoundError("deadline rule", f"{pack_id}/{rule_id}") from exc
+    rule = next((r for r in pack.deadline_rules() if r.id == rule_id), None)
+    computation.rule_verified = bool(rule and rule.verified_by)
+    return computation
 
 
 def add_computed(
