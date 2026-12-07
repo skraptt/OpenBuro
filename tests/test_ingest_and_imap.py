@@ -45,7 +45,12 @@ def test_ingest_email_with_pdf(db: Session, storage: FileStorage) -> None:
     [event] = db.scalars(select(AuditEvent).where(AuditEvent.entity_id == item.id))
     assert event.action == "inbound.receive"
     # The audit log holds metadata only, never content.
-    assert event.detail == {"channel": "email", "source": SOURCE, "attachments": 2}
+    assert event.detail == {
+        "channel": "email",
+        "source": SOURCE,
+        "attachments": 2,
+        "status": "new",
+    }
 
 
 def test_scanned_pdf_is_marked_no_text(db: Session, storage: FileStorage) -> None:
@@ -200,9 +205,25 @@ def test_unstorable_message_does_not_block_the_mailbox(
     assert failed.subject is None and failed.body_text is None  # nothing parsed is kept
     assert storage.read(failed.attachments[0]["storage_key"]) == load_eml("spam.eml")
     assert items[InboundStatus.NEW].message_id == "<new-client-1@posta.test>"
+    [receive] = db.scalars(select(AuditEvent).where(AuditEvent.entity_id == failed.id))
+    assert receive.detail["status"] == "failed"
 
 
 def test_database_errors_do_not_log_parameters() -> None:
     from core.db import get_engine
 
     assert get_engine().hide_parameters is True
+
+
+def test_nul_in_message_id(db: Session, storage: FileStorage) -> None:
+    raw = b"From: a@posta.test\r\nMessage-ID: <nul-\x00id@posta.test>\r\n\r\nbody\r\n"
+    for channel in (Channel.EMAIL, Channel.UPLOAD):
+        item = ingest_email(
+            db, raw, channel=channel, source=SOURCE, storage=storage, actor=Actor.system()
+        )
+        db.flush()
+        if channel is Channel.EMAIL:
+            assert item is not None
+            assert item.external_id == item.message_id == "<nul-id@posta.test>"
+        else:
+            assert item is None  # same message already received by e-mail

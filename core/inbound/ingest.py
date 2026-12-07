@@ -93,6 +93,7 @@ def _insert(session: Session, item: InboundItem, actor: Actor) -> InboundItem | 
             "channel": item.channel.value,
             "source": item.source,
             "attachments": len(item.attachments),
+            "status": item.status.value,  # "failed" when only the raw message could be kept
         },
     )
     return item
@@ -179,7 +180,8 @@ def ingest_email(
     from the mailbox is always stored, so a forged Message-ID cannot suppress it.
     """
     parsed = parse_email(raw)
-    external_id = parsed.message_id or f"sha256:{hashlib.sha256(raw).hexdigest()}"
+    message_id = _clip(parsed.message_id, "message_id")
+    external_id = message_id or f"sha256:{hashlib.sha256(raw).hexdigest()}"
     external_id = external_id[: MAX_FIELD["external_id"]]
     if _exists(session, channel, source, external_id):
         return None
