@@ -1,13 +1,15 @@
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from sqlalchemy import text
 
 from core.api.deps import PacksDep, PageDep, SessionDep
 from core.audit import service as audit_service
 from core.audit.models import AuditEvent
 from core.audit.schemas import AuditEventRead
+from core.errors import NotFoundError
+from core.packs.interface import DeadlineRule, Holiday
 
 router = APIRouter(tags=["system"])
 
@@ -28,6 +30,22 @@ def list_packs(packs: PacksDep) -> list[dict[str, Any]]:
         }
         for loaded in packs.values()
     ]
+
+
+@router.get("/packs/{pack_id}/rules", response_model=list[DeadlineRule])
+def list_rules(pack_id: str, packs: PacksDep) -> list[DeadlineRule]:
+    if pack_id not in packs:
+        raise NotFoundError("pack", pack_id)
+    return packs[pack_id].pack.deadline_rules()
+
+
+@router.get("/packs/{pack_id}/holidays", response_model=list[Holiday])
+def list_holidays(
+    pack_id: str, packs: PacksDep, year: Annotated[int, Query(ge=2000, le=2100)]
+) -> list[Holiday]:
+    if pack_id not in packs:
+        raise NotFoundError("pack", pack_id)
+    return packs[pack_id].pack.holidays(year)
 
 
 @router.get("/audit", response_model=list[AuditEventRead], tags=["audit"])

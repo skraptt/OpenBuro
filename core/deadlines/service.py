@@ -6,10 +6,17 @@ from sqlalchemy.orm import Session
 
 from core.audit.service import Actor, record
 from core.deadlines.models import Deadline
-from core.deadlines.schemas import DeadlineCreate, DeadlineUpdate
+from core.deadlines.schemas import (
+    DeadlineCompute,
+    DeadlineCreate,
+    DeadlineFromRule,
+    DeadlineUpdate,
+)
 from core.errors import ConflictError, NotFoundError
 from core.inbound.service import get_item
 from core.matters.service import get_matter
+from core.packs.interface import DeadlineComputation, DeadlineContext, JurisdictionPack
+from core.packs.loader import LoadedPack
 from core.proposals import ProposalAction, ProposalStatus, decide, initial_state
 from core.schemas import changed_fields
 
@@ -99,4 +106,104 @@ def act_on_deadline(
 ) -> Deadline:
     deadline = get_deadline(session, deadline_id)
     decide(session, deadline, "deadline", deadline.id, action, actor)
+    return deadline
+
+
+# --- Computed deadlines (M3) -----------------------------------------------------------
+
+
+def _pack(packs: dict[str, LoadedPack], pack_id: str) -> JurisdictionPack:
+    loaded = packs.get(pack_id)
+    if loaded is None:
+        raise NotFoundError("pack", pack_id)
+    return loaded.pack
+
+
+def compute(
+    session: Session, packs: dict[str, LoadedPack], data: DeadlineCompute
+) -> DeadlineComputation:
+    """Preview a deadline from a pack rule. Nothing is stored."""
+    exempt = data.court_recess_exempt
+    if exempt is None:
+        exempt = (
+            get_matter(session, data.matter_id).court_recess_exempt if data.matter_id else False
+        )
+    elif data.matter_id is not None:
+        get_matter(session, data.matter_id)
+    pack = _pack(packs, data.pack_id)
+    try:
+        return pack.compute_deadline(
+            data.rule_id, data.trigger_date, DeadlineContext(court_recess_exempt=exempt)
+        )
+    except KeyError as exc:
+        raise NotFoundError("deadline rule", f"{data.pack_id}/{data.rule_id}") from exc
+
+
+def add_computed(
+    session: Session,
+    computation: DeadlineComputation,
+    actor: Actor,
+    *,
+    matter_id: uuid.UUID | None,
+    inbound_item_id: uuid.UUID | None,
+    propose: bool,
+    title: str | None = None,
+    description: str | None = None,
+    service_estimate: str | None = None,
+) -> Deadline:
+    """Store a computed deadline (no commit). ``service_estimate`` marks a guessed trigger."""
+    stored = computation.model_dump(mode="json")
+    if service_estimate:
+        stored["warnings"] = [service_estimate, *stored["warnings"]]
+        stored["trigger_estimated"] = True
+    deadline = Deadline(
+        title=title or f"{computation.rule_title} ({computation.legal_basis})",
+        description=description,
+        due_date=computation.due_date,
+        trigger_date=computation.trigger_date,
+        pack_id=computation.pack_id,
+        rule_id=computation.rule_id,
+        computation=stored,
+        matter_id=matter_id,
+        inbound_item_id=inbound_item_id,
+    )
+    initial_state(deadline, actor, propose=propose)
+    session.add(deadline)
+    session.flush()
+    record(
+        session,
+        actor,
+        "deadline.create",
+        "deadline",
+        deadline.id,
+        {
+            "status": deadline.status.value,
+            "due_date": deadline.due_date.isoformat(),
+            "trigger_date": computation.trigger_date.isoformat(),
+            "trigger_estimated": bool(service_estimate),
+            "pack_id": computation.pack_id,
+            "rule_id": computation.rule_id,
+            "warnings": len(stored["warnings"]),
+        },
+    )
+    return deadline
+
+
+def create_from_rule(
+    session: Session, packs: dict[str, LoadedPack], data: DeadlineFromRule, actor: Actor
+) -> Deadline:
+    computation = compute(session, packs, data)
+    if data.inbound_item_id is not None:
+        get_item(session, data.inbound_item_id)
+    deadline = add_computed(
+        session,
+        computation,
+        actor,
+        matter_id=data.matter_id,
+        inbound_item_id=data.inbound_item_id,
+        propose=data.propose,
+        title=data.title,
+        description=data.description,
+    )
+    session.commit()
     return deadline

@@ -1,0 +1,167 @@
+import uuid
+from datetime import date
+
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from core.audit.models import ActorKind, AuditEvent
+from core.audit.service import Actor
+from core.deadlines.models import Deadline
+from core.inbound.ingest import ingest_email
+from core.inbound.models import Channel, Classification
+from core.inbound.pipeline import PipelineContext, process_item
+from core.packs.loader import LoadedPack
+from core.proposals import ProposalStatus
+from core.storage import FileStorage
+from tests.conftest import load_eml
+from tests.factories import make_matter
+from tests.pipeline_helpers import add_matter, ai_output, fake_provider, receive
+
+
+def _deadlines(db: Session, item_id: uuid.UUID) -> list[Deadline]:
+    return list(db.scalars(select(Deadline).where(Deadline.inbound_item_id == item_id)))
+
+
+# --- Proposed by the pipeline --------------------------------------------------------------
+
+
+def test_notice_by_email_proposes_a_deadline(
+    db: Session, storage: FileStorage, packs: dict[str, LoadedPack]
+) -> None:
+    matter = add_matter(db, file_numbers={"esas": "2026/123"})
+    item = receive(db, storage, "tebligat.eml")  # e-mail of 02.12.2026, gerekçeli karar
+    process_item(db, item, PipelineContext(packs=packs))
+
+    [deadline] = _deadlines(db, item.id)
+    assert (deadline.pack_id, deadline.rule_id) == ("tr", "hmk.istinaf")
+    assert deadline.status is ProposalStatus.PROPOSED and deadline.origin is ActorKind.SYSTEM
+    assert deadline.matter_id == matter.id
+    # Estimated service: 02.12 + 5 days = 07.12; + 2 weeks = 21.12.2026.
+    assert deadline.trigger_date == date(2026, 12, 7)
+    assert deadline.due_date == date(2026, 12, 21)
+    assert deadline.computation["trigger_estimated"] is True
+    assert "TAHMİNİDİR" in deadline.computation["warnings"][0]
+    assert any("HMK m. 345" in s for s in deadline.computation["steps"])
+    assert item.extracted["proposed_deadlines"] == ["tr/hmk.istinaf"]
+    [event] = db.scalars(select(AuditEvent).where(AuditEvent.entity_id == deadline.id))
+    assert event.action == "deadline.create" and event.actor_kind is ActorKind.SYSTEM
+    assert event.detail["trigger_estimated"] is True
+
+    process_item(db, item, PipelineContext(packs=packs))  # reprocess
+    assert len(_deadlines(db, item.id)) == 1
+
+
+def test_recess_exempt_matter_is_respected(
+    db: Session, storage: FileStorage, packs: dict[str, LoadedPack]
+) -> None:
+    matter = add_matter(db, file_numbers={"esas": "2026/123"})
+    matter.court_recess_exempt = True
+    db.flush()
+    item = receive(db, storage, "tebligat.eml")
+    process_item(db, item, PipelineContext(packs=packs))
+    [deadline] = _deadlines(db, item.id)
+    assert deadline.due_date == date(2026, 12, 21)  # December: the flag changes nothing here
+
+
+def test_no_deadline_for_ordinary_mail_spam_or_uploads(
+    db: Session, storage: FileStorage, packs: dict[str, LoadedPack]
+) -> None:
+    ordinary = receive(db, storage, "new_client.eml")
+    process_item(db, ordinary, PipelineContext(packs=packs))
+    assert _deadlines(db, ordinary.id) == []
+
+    provider = fake_provider(ai_output(Classification.SPAM))
+    item = receive(db, storage, "tebligat.eml")
+    process_item(db, item, PipelineContext(packs=packs, provider=provider))
+    assert _deadlines(db, item.id) == []
+
+    # An upload: the date of service is unknown, so only the rule is suggested.
+    uploaded = ingest_email(
+        db,
+        load_eml("scanned_pdf.eml").replace(b"scan-1@", b"scan-upload@"),
+        channel=Channel.UPLOAD,
+        source="upload",
+        storage=storage,
+        actor=Actor.system(),
+    )
+    assert uploaded is not None
+    uploaded.attachment_text = "ISTANBUL 5. ASLIYE HUKUK MAHKEMESI\nGEREKCELI KARAR\nteblig"
+    process_item(db, uploaded, PipelineContext(packs=packs))
+    assert uploaded.extracted["pack_hints"]["tr"]["suggested_rule_ids"] == ["hmk.istinaf"]
+    assert _deadlines(db, uploaded.id) == []
+
+
+# --- API --------------------------------------------------------------------------------
+
+
+def test_rules_and_holidays(api: TestClient) -> None:
+    rules = api.get("/packs/tr/rules").json()
+    assert {"hmk.istinaf", "cmk.temyiz", "iyuk.istinaf"} <= {r["id"] for r in rules}
+    holidays = api.get("/packs/tr/holidays", params={"year": 2027}).json()
+    assert {"name": "Adli tatil", "start": "2027-07-20", "end": "2027-08-31"}.items() <= next(
+        h for h in holidays if h["name"] == "Adli tatil"
+    ).items()
+    assert api.get("/packs/xx/rules").status_code == 404
+    assert api.get("/packs/tr/holidays", params={"year": 1}).status_code == 422
+
+
+def test_compute_preview_stores_nothing(api: TestClient, db: Session) -> None:
+    body = {"pack_id": "tr", "rule_id": "hmk.istinaf", "trigger_date": "2026-07-10"}
+    result = api.post("/deadlines/compute", json=body).json()
+    assert result["due_date"] == "2026-09-07"
+    assert any("HMK m. 104" in s for s in result["steps"])
+    exempt = api.post("/deadlines/compute", json=body | {"court_recess_exempt": True}).json()
+    assert exempt["due_date"] == "2026-07-24"
+    assert db.scalars(select(Deadline)).first() is None
+
+
+def test_compute_uses_the_matter_flag(api: TestClient, as_lawyer: dict[str, str]) -> None:
+    matter = make_matter(api, as_lawyer, court_recess_exempt=True)
+    assert matter["court_recess_exempt"] is True
+    body = {
+        "pack_id": "tr",
+        "rule_id": "hmk.istinaf",
+        "trigger_date": "2026-07-10",
+        "matter_id": matter["id"],
+    }
+    assert api.post("/deadlines/compute", json=body).json()["due_date"] == "2026-07-24"
+
+
+def test_compute_errors(api: TestClient) -> None:
+    base = {"pack_id": "tr", "rule_id": "hmk.istinaf", "trigger_date": "2026-07-10"}
+    assert api.post("/deadlines/compute", json=base | {"rule_id": "x"}).status_code == 404
+    assert api.post("/deadlines/compute", json=base | {"pack_id": "xx"}).status_code == 404
+    missing = base | {"matter_id": "00000000-0000-0000-0000-000000000000"}
+    assert api.post("/deadlines/compute", json=missing).status_code == 404
+
+
+def test_create_from_rule(api: TestClient, as_lawyer: dict[str, str]) -> None:
+    matter = make_matter(api, as_lawyer)
+    body = {
+        "pack_id": "tr",
+        "rule_id": "cmk.istinaf",
+        "trigger_date": "2026-07-10",
+        "matter_id": matter["id"],
+        "propose": True,
+    }
+    resp = api.post("/deadlines/from-rule", json=body, headers=as_lawyer)
+    assert resp.status_code == 201, resp.text
+    deadline = resp.json()
+    assert deadline["title"] == "İstinaf başvurusu (ceza) (CMK m. 273)"
+    assert deadline["due_date"] == "2026-09-03"
+    assert deadline["status"] == "proposed" and deadline["origin"] == "user"
+    assert deadline["computation"]["rule_id"] == "cmk.istinaf"
+    assert "trigger_estimated" not in deadline["computation"]
+
+    # Created directly by a lawyer (no propose): approved straight away.
+    direct = api.post(
+        "/deadlines/from-rule", json=body | {"propose": False}, headers=as_lawyer
+    ).json()
+    assert direct["status"] == "approved"
+    # The lawyer can still move the date; both dates stay in the audit log.
+    moved = api.patch(
+        f"/deadlines/{direct['id']}", json={"due_date": "2026-09-04"}, headers=as_lawyer
+    )
+    assert moved.json()["due_date"] == "2026-09-04"
+    assert api.post("/deadlines/from-rule", json=body).status_code == 401

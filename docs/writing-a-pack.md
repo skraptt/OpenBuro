@@ -3,8 +3,7 @@
 A pack teaches the core about one jurisdiction: official channels, deadline rules,
 holidays and document conventions. The core itself contains no country-specific logic.
 
-> The interface is at version 0. It will change as the deadline engine (M3) is
-> built. A full guide follows in M7.
+> The interface is at version 0 and may still change. A full guide follows in M7.
 
 ## Layout
 
@@ -45,6 +44,8 @@ Unknown keys are rejected, so typos fail loudly.
 | `classify_hints(item)` | `ClassificationHints`: document type, court, file numbers |
 | `knowledge_servers()` | `list[MCPServerConfig]`: legislation / case-law MCP servers |
 | `redaction_patterns()` | `list[RedactionPattern]`: local personal data to pseudonymize before AI calls |
+| `compute_deadline(rule_id, trigger_date, context)` | `DeadlineComputation`: due date, steps, warnings |
+| `estimate_service_date(item)` | `ServiceDateEstimate` or `None`: when an inbound item was legally served |
 
 ### classify_hints
 
@@ -72,6 +73,23 @@ RedactionPattern("TCKN", re.compile(r"(?<!\d)[1-9]\d{10}(?!\d)"), validate=tckn_
 
 The entrypoint may be a class (instantiated with no arguments) or an object. It must have
 an `id` attribute equal to the manifest id.
+
+### compute_deadline
+
+Raise `KeyError` for an unknown rule id. Use `core.deadlines.calc` for the arithmetic
+(`add_period`, `HolidayCalendar`) and keep the country's counting rules in the pack.
+
+- Explain every step in `steps`, citing the article, so a lawyer can check the date.
+- Put every assumption and open legal question in `warnings`.
+- **When in doubt, return the earlier date and warn.** Never pick the later reading.
+- Honour `context.court_recess_exempt`.
+- Cite each rule's article in `DeadlineRule.legal_basis`, checked against the official text.
+
+### estimate_service_date
+
+Return `None` unless you can tell from the channel how the document was served. Write the
+explanation as a warning: it is shown first on the proposed deadline, and the lawyer must
+verify the date before approving.
 
 ## Loading
 

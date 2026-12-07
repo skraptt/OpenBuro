@@ -12,7 +12,7 @@ without explicit approval.
   (Turkey first, Germany next).
 - **License:** AGPL-3.0 (core).
 
-> **Status:** early development (milestone M2: e-mail channel and inbound pipeline).
+> **Status:** early development (milestone M3: deadline engine and Türkiye pack v0).
 > Not usable in production yet.
 
 See [CLAUDE.md](CLAUDE.md) for the vision and milestone plan,
