@@ -17,8 +17,9 @@ Counting (same arithmetic in all four codes):
 """
 
 import re
-from datetime import UTC, date, timedelta, timezone
+from datetime import UTC, date, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from core.deadlines.calc import HolidayCalendar, add_period
 from core.inbound.models import Channel
@@ -26,6 +27,7 @@ from core.inbound.schemas import InboundItemRead
 from core.packs.interface import (
     DeadlineComputation,
     DeadlineContext,
+    DeadlineExample,
     DeadlineRule,
     DurationUnit,
     ServiceDateEstimate,
@@ -35,8 +37,7 @@ from . import calendar as tr_calendar
 from .classify import loose
 
 PACK_ID = "tr"
-# Türkiye has used UTC+3 all year since 2016. A fixed offset avoids a tzdata dependency.
-TR_TZ = timezone(timedelta(hours=3))
+TR_TZ = ZoneInfo("Europe/Istanbul")  # same as manifest.yaml
 E_TEBLIGAT_DAYS = 5  # E-Tebligat Yönetmeliği m. 9/6
 
 _W, _D = DurationUnit.WEEKS, DurationUnit.DAYS
@@ -141,6 +142,57 @@ RULES: list[DeadlineRule] = [
         unit=_D,
         params={"law": "iyuk"},
     ),
+]
+SOURCES = {
+    "hmk": "https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=6100&MevzuatTur=1&MevzuatTertip=5",
+    "iik": "https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=2004&MevzuatTur=1&MevzuatTertip=3",
+    "cmk": "https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=5271&MevzuatTur=1&MevzuatTertip=5",
+    "iyuk": "https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=2577&MevzuatTur=1&MevzuatTertip=5",
+}
+
+# Hand-computed from the cited articles; recomputed by the pack conformance check.
+# Not yet reviewed by a lawyer: verified_by stays empty until one signs off.
+EXAMPLES: dict[str, list[DeadlineExample]] = {
+    "hmk.cevap": [
+        DeadlineExample(trigger=date(2026, 12, 6), due=date(2026, 12, 21), note="Pazar → Pzt")
+    ],
+    "hmk.bilirkisi_itiraz": [
+        DeadlineExample(
+            trigger=date(2026, 8, 17), due=date(2026, 9, 7), note="31.08'de biter → +1 hafta"
+        )
+    ],
+    "hmk.istinaf": [
+        DeadlineExample(trigger=date(2026, 7, 10), due=date(2026, 9, 7), note="adli tatil"),
+        DeadlineExample(
+            trigger=date(2026, 7, 10),
+            due=date(2026, 7, 24),
+            court_recess_exempt=True,
+            note="HMK m. 103 işi",
+        ),
+        DeadlineExample(trigger=date(2026, 10, 15), due=date(2026, 10, 30), note="29 Ekim"),
+    ],
+    "hmk.temyiz": [
+        DeadlineExample(trigger=date(2026, 8, 18), due=date(2026, 9, 1), note="tatilden sonra")
+    ],
+    "iik.odeme_emrine_itiraz": [
+        DeadlineExample(trigger=date(2026, 7, 20), due=date(2026, 7, 27), note="uzama yok")
+    ],
+    "cmk.istinaf": [
+        DeadlineExample(trigger=date(2026, 7, 10), due=date(2026, 9, 3), note="+3 gün")
+    ],
+    "cmk.temyiz": [DeadlineExample(trigger=date(2026, 12, 7), due=date(2026, 12, 21))],
+    "iyuk.dava_acma_idare": [DeadlineExample(trigger=date(2026, 10, 1), due=date(2026, 11, 30))],
+    "iyuk.dava_acma_vergi": [
+        DeadlineExample(trigger=date(2026, 10, 1), due=date(2026, 10, 31), note="Cumartesi")
+    ],
+    "iyuk.istinaf": [
+        DeadlineExample(trigger=date(2026, 7, 15), due=date(2026, 9, 7), note="+7 gün")
+    ],
+    "iyuk.temyiz": [DeadlineExample(trigger=date(2026, 11, 2), due=date(2026, 12, 2))],
+}
+RULES = [
+    r.model_copy(update={"source_url": SOURCES[str(r.params["law"])], "examples": EXAMPLES[r.id]})
+    for r in RULES
 ]
 RULES_BY_ID = {r.id: r for r in RULES}
 

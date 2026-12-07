@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from core.packs.interface import JurisdictionPack
-from core.packs.manifest import ManifestError, PackManifest, read_manifest
+from core.packs.manifest import INTERFACE_VERSION, ManifestError, PackManifest, read_manifest
 
 NAMESPACE = "openburo_packs"
 
@@ -65,6 +65,11 @@ def load_pack(pack_dir: Path) -> LoadedPack:
         manifest = read_manifest(pack_dir / "manifest.yaml")
     except ManifestError as exc:
         raise PackLoadError(str(exc)) from exc
+    if manifest.interface_version > INTERFACE_VERSION:
+        raise PackLoadError(
+            f"{pack_dir}: written for pack interface v{manifest.interface_version}, this"
+            f" OpenBüro supports up to v{INTERFACE_VERSION}: update OpenBüro"
+        )
     if manifest.id != pack_dir.name:
         raise PackLoadError(
             f"{pack_dir}: manifest id '{manifest.id}' must match the directory name"

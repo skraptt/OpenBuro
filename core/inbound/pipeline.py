@@ -26,7 +26,7 @@ from core.ai.redact import Redactor
 from core.audit.service import Actor, record
 from core.deadlines import service as deadline_service
 from core.deadlines.models import Deadline
-from core.inbound.linking import find_link
+from core.inbound.linking import FileNumberMatcher, Normalizer, find_link
 from core.inbound.models import Classification, InboundItem, InboundStatus
 from core.inbound.schemas import InboundItemRead
 from core.matters.models import Client, Matter
@@ -49,6 +49,9 @@ class PipelineContext:
 
     def redaction_patterns(self) -> list[RedactionPattern]:
         return [p for loaded in self.packs.values() for p in loaded.pack.redaction_patterns()]
+
+    def file_number_normalizers(self) -> dict[str, Normalizer]:
+        return {pid: loaded.pack.normalize_file_number for pid, loaded in self.packs.items()}
 
     def language(self) -> str:
         languages = [lang for p in self.packs.values() for lang in p.manifest.languages]
@@ -143,6 +146,7 @@ def _link(
     item: InboundItem,
     hints: dict[str, ClassificationHints],
     ai: ClassificationOutput | None,
+    ctx: PipelineContext,
 ) -> None:
     if item.matter_id is not None:
         return  # already linked (by a person, or by an earlier run): keep it
@@ -150,8 +154,9 @@ def _link(
     candidate = find_link(
         session,
         item,
-        exact_numbers={n for h in hints.values() for n in h.file_numbers.values()},
+        exact_numbers={pid: set(h.file_numbers.values()) for pid, h in hints.items()},
         ai_numbers=set(ai.file_numbers) if ai else set(),
+        matcher=FileNumberMatcher(ctx.file_number_normalizers()),
         excluded=rejected,
     )
     if candidate is None:
@@ -202,21 +207,31 @@ def _propose_deadlines(
     item: InboundItem,
     ctx: PipelineContext,
     hints: dict[str, ClassificationHints],
-) -> list[str]:
+) -> dict[str, Any]:
     """Propose the deadlines an official notice probably starts (status 'proposed').
 
     The trigger date is the pack's estimate of the date of service, written into the
-    deadline's warnings: the lawyer must check it before approving. Returns rule ids
-    that were proposed (or already were, on reprocessing).
+    deadline's warnings: the lawyer must check it before approving.
+
+    Jurisdiction: a linked matter's pack decides. Without one, a notice claimed by
+    several packs gets no proposal (the lawyer chooses); ``extracted`` records why.
+    Returns what to record in ``extracted``.
     """
     proposed: list[str] = []
+    record_: dict[str, Any] = {"proposed_deadlines": proposed}
     read = InboundItemRead.model_validate(item)
-    exempt = item.matter_id is not None and bool(
-        session.scalar(select(Matter.court_recess_exempt).where(Matter.id == item.matter_id))
+    matter = session.get(Matter, item.matter_id) if item.matter_id else None
+    context = DeadlineContext(
+        court_recess_exempt=bool(matter and matter.court_recess_exempt),
+        region=matter.region if matter else None,
     )
-    for pack_id, pack_hints in hints.items():
-        if not (pack_hints.is_official_notice and pack_hints.suggested_rule_ids):
-            continue
+    claims = {pid: h for pid, h in hints.items() if h.is_official_notice and h.suggested_rule_ids}
+    if matter is not None and matter.pack_id:
+        claims = {pid: h for pid, h in claims.items() if pid == matter.pack_id}
+    elif len(claims) > 1:
+        record_["jurisdiction_conflict"] = sorted(claims)
+        return record_
+    for pack_id, pack_hints in claims.items():
         pack = ctx.packs[pack_id].pack
         try:
             estimate = pack.estimate_service_date(read)
@@ -236,8 +251,8 @@ def _propose_deadlines(
             proposed.append(f"{pack_id}/{rule_id}")
             if rule_id in existing:
                 continue  # reprocessing must not duplicate proposals
-            computation = pack.compute_deadline(
-                rule_id, estimate.date, DeadlineContext(court_recess_exempt=exempt)
+            computation = deadline_service.compute_with(
+                pack, pack_id, rule_id, estimate.date, context
             )
             deadline_service.add_computed(
                 session,
@@ -248,7 +263,7 @@ def _propose_deadlines(
                 propose=True,
                 service_estimate=estimate.explanation,
             )
-    return proposed
+    return record_
 
 
 def process_item(session: Session, item: InboundItem, ctx: PipelineContext) -> None:
@@ -269,11 +284,11 @@ def process_item(session: Session, item: InboundItem, ctx: PipelineContext) -> N
         extracted["file_numbers"] = ai.file_numbers
         extracted["deadline_mentions"] = [m.model_dump() for m in ai.deadline_mentions]
 
-    _link(session, item, hints, ai)
+    _link(session, item, hints, ai, ctx)
     if ai is not None:
         _propose_tasks(session, item, ai, model)
     if ai is None or ai.category is not Classification.SPAM:
-        extracted["proposed_deadlines"] = _propose_deadlines(session, item, ctx, hints)
+        extracted |= _propose_deadlines(session, item, ctx, hints)
 
     item.extracted = extracted
     item.processed_at = datetime.now(UTC)

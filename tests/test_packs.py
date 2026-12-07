@@ -30,6 +30,7 @@ class Pack:
     def redaction_patterns(self): return []
     def compute_deadline(self, rule_id, trigger_date, context): raise KeyError(rule_id)
     def estimate_service_date(self, item): return None
+    def normalize_file_number(self, value): return value
 """
 
 

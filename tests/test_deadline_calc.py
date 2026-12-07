@@ -2,7 +2,14 @@ from datetime import date
 
 import pytest
 
-from core.deadlines.calc import HolidayCalendar, add_months, add_period
+from core.deadlines.calc import (
+    HolidayCalendar,
+    add_business_days,
+    add_months,
+    add_period,
+    roll,
+    subtract_period,
+)
 from core.packs.interface import DurationUnit, Holiday, HolidayKind
 
 
@@ -61,3 +68,37 @@ def test_holiday_calendar() -> None:
     assert cal.holiday(date(2026, 7, 21)) is None
     assert cal.overlapping_recess(date(2026, 7, 1), date(2026, 7, 20)) is not None
     assert cal.overlapping_recess(date(2026, 9, 1), date(2026, 9, 30)) is None
+
+
+def _cal() -> HolidayCalendar:
+    return HolidayCalendar(
+        [
+            Holiday(
+                name="H", start=date(2026, 12, 25), end=date(2026, 12, 25), kind=HolidayKind.PUBLIC
+            )
+        ]
+    )
+
+
+def test_subtract_period() -> None:
+    assert subtract_period(date(2026, 3, 31), 1, DurationUnit.MONTHS) == date(2026, 2, 28)
+    assert subtract_period(date(2027, 1, 15), 2, DurationUnit.MONTHS) == date(2026, 11, 15)
+    assert subtract_period(date(2026, 12, 21), 2, DurationUnit.WEEKS) == date(2026, 12, 7)
+    assert subtract_period(date(2026, 12, 21), 3, DurationUnit.DAYS) == date(2026, 12, 18)
+
+
+def test_business_days_skip_weekends_and_holidays() -> None:
+    cal = _cal()
+    # Wed 23.12 + 3 working days: Thu 24, (Fri 25 holiday, Sat, Sun), Mon 28, Tue 29.
+    assert add_business_days(date(2026, 12, 23), 3, cal.is_workday) == date(2026, 12, 29)
+    assert add_business_days(date(2026, 12, 29), 3, cal.is_workday, backwards=True) == date(
+        2026, 12, 23
+    )
+
+
+def test_roll() -> None:
+    cal = _cal()
+    assert roll(date(2026, 12, 25), cal.is_workday) == date(2026, 12, 28)
+    assert roll(date(2026, 12, 27), cal.is_workday, backwards=True) == date(2026, 12, 24)
+    assert roll(date(2026, 12, 24), cal.is_workday) == date(2026, 12, 24)
+    assert cal.is_workday(date(2026, 12, 26), weekend=frozenset({6}))  # 6-day week: Saturday works

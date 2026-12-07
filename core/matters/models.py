@@ -46,6 +46,10 @@ class Matter(IdMixin, TimestampMixin, Base):
     pack_id: Mapped[str | None] = mapped_column(String(32))
     # Official file numbers, keyed by a pack-defined kind, e.g. {"esas": "2026/123"}.
     file_numbers: Mapped[dict[str, str]] = mapped_column(JSONB, default=dict)
+    # The court seized of the matter, and the region whose holidays apply to it
+    # (pack-defined, e.g. a German Land "BY"). Both are optional.
+    court: Mapped[str | None] = mapped_column(String(300))
+    region: Mapped[str | None] = mapped_column(String(32))
     # Not subject to the court recess (TR: HMK m. 103 matters, detained defendants, ...).
     court_recess_exempt: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false"
