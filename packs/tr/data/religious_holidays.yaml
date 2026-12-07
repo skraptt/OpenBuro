@@ -1,0 +1,21 @@
+# Ramazan ve Kurban Bayramı tarihleri (dini bayramlar), yıl yıl.
+#
+# Bu tarihler her yıl değişir ve resmî kaynaktan alınmalıdır (Diyanet İşleri
+# Başkanlığı "Dini Günler" takvimi). Ezberden ya da tahminle yazmayın: yanlış bir
+# bayram, bir süreyi olduğundan GEÇ gösterebilir. Eksik bir yıl ise yalnızca uyarı
+# üretir ve süreyi en fazla erken gösterir.
+#
+# Bir yıl, bir avukat resmî kaynakla karşılaştırıp "verified_by" alanını
+# doldurana kadar "doğrulanmadı" sayılır ve her hesapta uyarı verir.
+#
+# Biçim:
+#   2027:
+#     source: "https://vakithesaplama.diyanet.gov.tr/dini_gunler.php?yil=2027"
+#     verified_by: null            # ör. "Av. Ad Soyad, 2026-12-10"
+#     ramazan:
+#       arife: 2027-MM-DD          # öğleden sonra yarım gün tatil
+#       days: [2027-MM-DD, ...]    # bayram günleri (3 gün)
+#     kurban:
+#       arife: 2027-MM-DD
+#       days: [2027-MM-DD, ...]    # bayram günleri (4 gün)
+years: {}

@@ -3,10 +3,17 @@ from datetime import date
 
 from fastapi import APIRouter, status
 
-from core.api.deps import ActorDep, PageDep, SessionDep
+from core.api.deps import ActorDep, PacksDep, PageDep, SessionDep
 from core.deadlines import service
 from core.deadlines.models import Deadline
-from core.deadlines.schemas import DeadlineCreate, DeadlineRead, DeadlineUpdate
+from core.deadlines.schemas import (
+    DeadlineCompute,
+    DeadlineCreate,
+    DeadlineFromRule,
+    DeadlineRead,
+    DeadlineUpdate,
+)
+from core.packs.interface import DeadlineComputation
 from core.proposals import ProposalAction, ProposalStatus
 
 router = APIRouter(prefix="/deadlines", tags=["deadlines"])
@@ -35,6 +42,20 @@ def list_deadlines(
 @router.post("", response_model=DeadlineRead, status_code=status.HTTP_201_CREATED)
 def create_deadline(data: DeadlineCreate, session: SessionDep, actor: ActorDep) -> Deadline:
     return service.create_deadline(session, data, actor)
+
+
+@router.post("/compute", response_model=DeadlineComputation)
+def compute(data: DeadlineCompute, session: SessionDep, packs: PacksDep) -> DeadlineComputation:
+    """Compute a deadline from a pack rule, with its explanation. Nothing is stored."""
+    return service.compute(session, packs, data)
+
+
+@router.post("/from-rule", response_model=DeadlineRead, status_code=status.HTTP_201_CREATED)
+def create_from_rule(
+    data: DeadlineFromRule, session: SessionDep, packs: PacksDep, actor: ActorDep
+) -> Deadline:
+    """Compute and store a deadline. Check the warnings in ``computation`` before relying on it."""
+    return service.create_from_rule(session, packs, data, actor)
 
 
 @router.get("/{deadline_id}", response_model=DeadlineRead)

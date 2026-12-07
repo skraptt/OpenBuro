@@ -28,6 +28,8 @@ class Pack:
     def classify_hints(self, item): return None
     def knowledge_servers(self): return []
     def redaction_patterns(self): return []
+    def compute_deadline(self, rule_id, trigger_date, context): raise KeyError(rule_id)
+    def estimate_service_date(self, item): return None
 """
 
 
@@ -57,7 +59,7 @@ def test_repository_packs_load() -> None:
     tr = packs["tr"]
     assert tr.manifest.country == "TR"
     assert isinstance(tr.pack, JurisdictionPack)
-    assert tr.pack.holidays(2027) == []  # filled in M3
+    assert {r.id for r in tr.pack.deadline_rules()} >= {"hmk.istinaf", "iik.odeme_emrine_itiraz"}
 
 
 def test_valid_external_pack_loads(tmp_path: Path) -> None:

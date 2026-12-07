@@ -1,7 +1,7 @@
 import enum
 import uuid
 
-from sqlalchemy import ForeignKey, String, Text
+from sqlalchemy import Boolean, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -46,4 +46,8 @@ class Matter(IdMixin, TimestampMixin, Base):
     pack_id: Mapped[str | None] = mapped_column(String(32))
     # Official file numbers, keyed by a pack-defined kind, e.g. {"esas": "2026/123"}.
     file_numbers: Mapped[dict[str, str]] = mapped_column(JSONB, default=dict)
+    # Not subject to the court recess (TR: HMK m. 103 matters, detained defendants, ...).
+    court_recess_exempt: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
     notes: Mapped[str | None] = mapped_column(Text)

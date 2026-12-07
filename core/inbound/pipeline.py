@@ -24,11 +24,13 @@ from core.ai.classify import (
 )
 from core.ai.redact import Redactor
 from core.audit.service import Actor, record
+from core.deadlines import service as deadline_service
+from core.deadlines.models import Deadline
 from core.inbound.linking import find_link
-from core.inbound.models import InboundItem, InboundStatus
+from core.inbound.models import Classification, InboundItem, InboundStatus
 from core.inbound.schemas import InboundItemRead
-from core.matters.models import Client
-from core.packs.interface import ClassificationHints, RedactionPattern
+from core.matters.models import Client, Matter
+from core.packs.interface import ClassificationHints, DeadlineContext, RedactionPattern
 from core.packs.loader import LoadedPack
 from core.proposals import initial_state
 from core.tasks.models import Task
@@ -195,6 +197,60 @@ def _propose_tasks(
         )
 
 
+def _propose_deadlines(
+    session: Session,
+    item: InboundItem,
+    ctx: PipelineContext,
+    hints: dict[str, ClassificationHints],
+) -> list[str]:
+    """Propose the deadlines an official notice probably starts (status 'proposed').
+
+    The trigger date is the pack's estimate of the date of service, written into the
+    deadline's warnings: the lawyer must check it before approving. Returns rule ids
+    that were proposed (or already were, on reprocessing).
+    """
+    proposed: list[str] = []
+    read = InboundItemRead.model_validate(item)
+    exempt = item.matter_id is not None and bool(
+        session.scalar(select(Matter.court_recess_exempt).where(Matter.id == item.matter_id))
+    )
+    for pack_id, pack_hints in hints.items():
+        if not (pack_hints.is_official_notice and pack_hints.suggested_rule_ids):
+            continue
+        pack = ctx.packs[pack_id].pack
+        try:
+            estimate = pack.estimate_service_date(read)
+        except Exception as exc:
+            log.warning("pack %s estimate_service_date failed: %s", pack_id, type(exc).__name__)
+            continue
+        if estimate is None:
+            continue  # e.g. an upload: the lawyer computes the deadline with the real date
+        existing = set(
+            session.scalars(
+                select(Deadline.rule_id).where(
+                    Deadline.inbound_item_id == item.id, Deadline.pack_id == pack_id
+                )
+            )
+        )
+        for rule_id in pack_hints.suggested_rule_ids:
+            proposed.append(f"{pack_id}/{rule_id}")
+            if rule_id in existing:
+                continue  # reprocessing must not duplicate proposals
+            computation = pack.compute_deadline(
+                rule_id, estimate.date, DeadlineContext(court_recess_exempt=exempt)
+            )
+            deadline_service.add_computed(
+                session,
+                computation,
+                Actor.system(),
+                matter_id=item.matter_id,
+                inbound_item_id=item.id,
+                propose=True,
+                service_estimate=estimate.explanation,
+            )
+    return proposed
+
+
 def process_item(session: Session, item: InboundItem, ctx: PipelineContext) -> None:
     hints = collect_hints(ctx.packs, item)
     hints_json = {pid: h.model_dump(exclude_defaults=True) for pid, h in hints.items()}
@@ -216,6 +272,8 @@ def process_item(session: Session, item: InboundItem, ctx: PipelineContext) -> N
     _link(session, item, hints, ai)
     if ai is not None:
         _propose_tasks(session, item, ai, model)
+    if ai is None or ai.category is not Classification.SPAM:
+        extracted["proposed_deadlines"] = _propose_deadlines(session, item, ctx, hints)
 
     item.extracted = extracted
     item.processed_at = datetime.now(UTC)

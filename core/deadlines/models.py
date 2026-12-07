@@ -1,6 +1,8 @@
 from datetime import date
+from typing import Any
 
 from sqlalchemy import Date, String, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core.db import Base, IdMixin, TimestampMixin
@@ -8,7 +10,7 @@ from core.proposals import ProposalMixin
 
 
 class Deadline(IdMixin, TimestampMixin, ProposalMixin, Base):
-    """A procedural deadline. Computation from pack rules arrives in M3; M1 stores the result."""
+    """A procedural deadline, entered by hand or computed from a pack rule."""
 
     __tablename__ = "deadlines"
 
@@ -21,3 +23,6 @@ class Deadline(IdMixin, TimestampMixin, ProposalMixin, Base):
     # The pack rule that produced this deadline, e.g. pack_id="tr", rule_id="hmk.istinaf".
     pack_id: Mapped[str | None] = mapped_column(String(32))
     rule_id: Mapped[str | None] = mapped_column(String(100))
+    # How a computed deadline was reached: steps and warnings (DeadlineComputation), plus
+    # the service date estimate when the trigger date was guessed. Empty if entered by hand.
+    computation: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")

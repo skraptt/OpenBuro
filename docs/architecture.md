@@ -1,4 +1,4 @@
-# Architecture (M2)
+# Architecture (M3)
 
 See CLAUDE.md §3 for the target picture. This page describes what exists now.
 
@@ -19,6 +19,7 @@ See CLAUDE.md §3 for the target picture. This page describes what exists now.
 | `core/ai/` | Provider layer (Anthropic, OpenAI-compatible, fake), redaction, classification prompt |
 | `core/storage.py` | Attachment storage on the firm's own disk |
 | `core/worker.py` | Background worker: `python -m core.worker` |
+| `core/deadlines/calc.py` | Country-neutral date arithmetic and holiday lookup for deadline rules |
 | `packs/<id>/` | Jurisdiction packs |
 | `migrations/` | Alembic migrations |
 
@@ -140,3 +141,81 @@ Nothing is ever sent.
   (ai), `inbound.process`, `inbound.failed`. No message content is written to the log.
 - `uv run python -m scripts.eval_classify` measures a real provider on the labelled synthetic set in
   `eval/`. It asks before sending anything; it is never run in CI.
+
+## Deadline engine (M3)
+
+Packs own the counting rules; the core only stores and audits the result.
+`JurisdictionPack.compute_deadline(rule_id, trigger_date, context)` returns a
+`DeadlineComputation`:
+- the due date;
+- `steps`: each step of the calculation, in the pack's language;
+- `warnings`: every assumption and open legal question.
+
+`core/deadlines/calc.py` provides the shared arithmetic: period end with month-end
+clamping, and a holiday and court-recess calendar.
+
+**Rule: when the law or the case law leaves room, the pack returns the EARLIER date and
+says so in a warning.** The system never quietly picks the later reading. Every computed
+deadline keeps its `computation` (steps and warnings) on the record, so the lawyer can
+check how the date was reached.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /packs/{id}/rules` | the pack's rules, each with its article |
+| `GET /packs/{id}/holidays?year=` | public holidays, half days, court recess |
+| `POST /deadlines/compute` | preview a computation; nothing is stored |
+| `POST /deadlines/from-rule` | compute and store; approved if a lawyer creates it directly, `proposed` with `propose: true` |
+
+`Matter.court_recess_exempt` marks matters that are not subject to the court recess
+(TR: HMK m. 103 matters, detained defendants). The flag is passed to the pack as
+`DeadlineContext.court_recess_exempt`; a request can override it.
+
+**From inbound items.** For an official notice, a pack can name the rules it probably
+starts (`ClassificationHints.suggested_rule_ids`) and estimate the date of service
+(`estimate_service_date`). With both, the pipeline creates a `proposed` deadline:
+- its origin is `system`;
+- `computation.trigger_estimated` is `true`;
+- the estimate's explanation is the first warning.
+
+Reprocessing does not duplicate proposals. Spam gets none. When the date of service is
+unknown (e.g. an upload) only the rule suggestion is recorded in `extracted`, and the
+lawyer computes the deadline with the real date.
+
+### Türkiye (packs/tr)
+
+- **Rules** (`packs/tr/deadlines.py`), each checked against mevzuat.gov.tr (text dated
+  29.10.2026):
+
+  | Law | Rules |
+  |---|---|
+  | HMK | cevap (m. 127), bilirkişi raporuna itiraz (m. 281), istinaf (m. 345), temyiz (m. 361) |
+  | İİK | ödeme emrine itiraz (m. 62) |
+  | CMK | istinaf (m. 273), temyiz (m. 291) |
+  | İYUK | dava açma (m. 7, 60 / 30 days), istinaf (m. 45), temyiz (m. 46) |
+
+- **Counting.** HMK m. 92, İİK m. 19, CMK m. 39 and İYUK m. 8 all count the same way.
+  A last day on a holiday or a Sunday moves to the next day.
+- **Court recess**, applied only when the period ends inside it:
+
+  | Law | Rule |
+  |---|---|
+  | HMK | m. 104: + 1 week after 31 Ağustos |
+  | CMK | m. 331/4: + 3 days |
+  | İYUK | m. 8/3: + 7 days; the earlier of two possible readings, with a warning |
+  | İİK | no extension, with a warning |
+
+- **Left to the lawyer**, with the earlier date and a warning:
+  - a last day on a Saturday or on a half day (arife);
+  - the CMK "süreler işlemez" reading;
+  - HMK m. 103 exceptions when the matter is not flagged.
+- **Calendar** (`packs/tr/calendar.py`):
+  - fixed holidays from 2429 s. K., and the 28 Ekim half day;
+  - adli tatil, 20 Temmuz – 31 Ağustos;
+  - religious holidays from `packs/tr/data/religious_holidays.yaml`.
+
+  That file is **empty on purpose**. The dates must come from Diyanet, not from memory,
+  and a lawyer fills in `verified_by`. Until then every computation warns that the year
+  has no holiday data. A missing holiday can only make a date earlier, never later.
+- **Service date estimate.** For a notice received by e-mail, the estimate is the e-mail's
+  date in Türkiye + 5 days (E-Tebligat Yön. m. 9/6). It is marked TAHMİNİDİR and must be
+  checked in UETS. Uploads get no estimate.
