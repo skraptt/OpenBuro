@@ -41,8 +41,41 @@ class DeadlineRule(BaseModel):
     trigger: str  # the event that starts the period, e.g. "service_of_judgment"
     length: int = Field(gt=0)
     unit: DurationUnit
-    # Pack-specific counting rules (court recess, holidays, ...); interpreted by the pack in M3.
+    # Pack-specific counting rules (which law's counting and recess rules apply, ...).
     params: dict[str, Any] = Field(default_factory=dict)
+
+
+class DeadlineContext(BaseModel):
+    """Facts about the matter that change how a deadline is counted."""
+
+    # The matter is not subject to the court recess (e.g. TR: HMK m. 103 exceptions,
+    # detained defendants in criminal cases). Set by the lawyer on the matter.
+    court_recess_exempt: bool = False
+    region: str | None = None
+
+
+class DeadlineComputation(BaseModel):
+    """A computed deadline with the reasoning behind it, for the lawyer to check.
+
+    ``steps`` explain the calculation in the pack's language; ``warnings`` list every
+    assumption or open legal question. When in doubt a pack returns the EARLIER date.
+    """
+
+    pack_id: str
+    rule_id: str
+    rule_title: str
+    legal_basis: str
+    trigger_date: date
+    due_date: date
+    steps: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ServiceDateEstimate(BaseModel):
+    """A guess of when a document was legally served, from how it reached the firm."""
+
+    date: date
+    explanation: str  # shown to the lawyer as a warning: the guess must be verified
 
 
 class HolidayKind(enum.StrEnum):
@@ -113,3 +146,13 @@ class JurisdictionPack(Protocol):
     def knowledge_servers(self) -> list[MCPServerConfig]: ...
 
     def redaction_patterns(self) -> list[RedactionPattern]: ...
+
+    def compute_deadline(
+        self, rule_id: str, trigger_date: date, context: DeadlineContext
+    ) -> DeadlineComputation:
+        """Compute a deadline. Raises KeyError for an unknown rule id."""
+        ...
+
+    def estimate_service_date(self, item: InboundItemRead) -> ServiceDateEstimate | None:
+        """When was this item legally served? None if the pack cannot tell."""
+        ...
