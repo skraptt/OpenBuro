@@ -1,0 +1,40 @@
+# HTTPS for the office network (docs/https.md).
+#
+# Caddy runs its own certificate authority ("tls internal"): it issues the server's
+# certificate and renews it by itself. Install the authority's root certificate once
+# on every office computer and phone; then browsers trust OpenBüro without warnings.
+# Nothing is requested from the internet.
+#
+# OPENBURO_SITE_ADDRESS: the name (and/or IP address) people type, e.g.
+#   openburo.internal            a name in the office router's DNS
+#   openburo.internal, 192.168.1.20
+# OPENBURO_TLS_DEFAULT_NAME: which certificate to show when a browser connects by IP
+# address (it then sends no server name). Set it to the IP address if people use one.
+{
+	default_sni {$OPENBURO_TLS_DEFAULT_NAME:openburo.internal}
+	# No ACME account, no outgoing certificate requests: local CA only.
+	local_certs
+	# Do not try to install the root certificate into this container's trust store.
+	skip_install_trust
+	admin off
+}
+
+{$OPENBURO_SITE_ADDRESS:openburo.internal} {
+	tls internal
+
+	encode zstd gzip
+
+	# HSTS: once a browser has seen HTTPS here, it never falls back to plain HTTP.
+	# The other security headers come from OpenBüro itself (core/web/security.py).
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# Uploads and e-mails with attachments: same limit as a large mailbox message.
+	request_body {
+		max_size 50MB
+	}
+
+	reverse_proxy api:8000
+}

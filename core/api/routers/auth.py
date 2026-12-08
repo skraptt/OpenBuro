@@ -31,7 +31,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 def _client_ip(request: Request) -> str:
-    # Behind the reverse proxy (M4, PR 5) this will read the forwarded address it sets.
+    # Behind caddy, uvicorn --proxy-headers puts the forwarded client address here
+    # (FORWARDED_ALLOW_IPS in docker-compose.yml says whose X-Forwarded-For to trust).
     return request.client.host if request.client else "unknown"
 
 

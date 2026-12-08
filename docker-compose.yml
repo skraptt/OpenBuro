@@ -1,4 +1,5 @@
-# Single-firm deployment: `cp .env.example .env`, set a password, then `docker compose up`.
+# Single-firm deployment: `cp .env.example .env`, fill it in, then `docker compose up -d`.
+# Then open https://<OPENBURO_SITE_ADDRESS> after installing the root certificate (docs/https.md).
 # Local AI model (optional): `docker compose --profile ollama up`, see .env.example.
 
 x-app: &app
@@ -10,7 +11,7 @@ x-app: &app
   env_file:
     - path: .env
       required: false
-  environment:
+  environment: &app-env
     OPENBURO_DATABASE_URL: postgresql+psycopg://openburo:${POSTGRES_PASSWORD}@db:5432/openburo
     OPENBURO_STORAGE_DIR: /var/lib/openburo/files
   volumes:
@@ -32,11 +33,33 @@ services:
       timeout: 5s
       retries: 10
 
+  # Not published: only the caddy service (HTTPS) talks to it. For a quick local test
+  # without HTTPS, add `ports: ["127.0.0.1:8000:8000"]` and OPENBURO_COOKIE_SECURE=false.
   api:
     <<: *app
-    # Until the web UI and HTTPS proxy are in place (M4), only expose the API on this machine.
+    environment:
+      <<: *app-env
+      # Only caddy can reach this port, so the client address it forwards can be trusted
+      # (login rate limits and the audit log use it).
+      FORWARDED_ALLOW_IPS: "*"
+
+  # HTTPS for the office network with a local certificate authority (docs/https.md).
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    depends_on:
+      - api
     ports:
-      - "127.0.0.1:8000:8000"
+      - "443:443"
+      - "80:80"  # only redirects to HTTPS
+    environment:
+      OPENBURO_SITE_ADDRESS: ${OPENBURO_SITE_ADDRESS:-openburo.internal}
+      OPENBURO_TLS_DEFAULT_NAME: ${OPENBURO_TLS_DEFAULT_NAME:-openburo.internal}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Holds the certificate authority's private key: back it up, keep it private.
+      - caddy-data:/data
+      - caddy-config:/config
 
   # Polls the mailbox (read-only) and runs incoming items through the pipeline.
   # The api service applies database migrations on start; the worker waits for it.
@@ -65,3 +88,5 @@ volumes:
   db-data:
   files:
   ollama-models:
+  caddy-data:
+  caddy-config:
