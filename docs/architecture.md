@@ -21,6 +21,7 @@ See CLAUDE.md §3 for the target picture. This page describes what exists now.
 | `core/worker.py` | Background worker: `python -m core.worker` |
 | `core/deadlines/calc.py` | Country-neutral date arithmetic and holiday lookup for deadline rules |
 | `core/packs/conformance.py` | Checks every jurisdiction pack must pass (`python -m core.packs.conformance`) |
+| `core/packs/scaffold.py` | Skeleton of a new pack (`python -m core.packs.scaffold`, [writing-a-pack.md](writing-a-pack.md)) |
 | `core/firm_mcp/` | MCP server for the firm's data at `/mcp` (opt-in, personal tokens, proposals only; [assistant.md](assistant.md)) |
 | `core/apitokens/` | Personal access tokens (SHA-256 stored, scopes, expiry) |
 | `packs/<id>/` | Jurisdiction packs |
