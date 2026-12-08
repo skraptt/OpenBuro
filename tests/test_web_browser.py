@@ -193,6 +193,34 @@ def test_setup_login_and_inbox_in_a_browser(server: tuple[str, str]) -> None:
         snap("10-calendar-phone")
         page.set_viewport_size({"width": 1100, "height": 800})
 
+        # Clients and matters: create both, find the matter by its file number (HTMX search).
+        page.click("nav a[href='/office/matters']")
+        page.click("a[href='/office/clients']")
+        page.click("a.button[href='/office/clients/new']")
+        page.fill("input[name=name]", "Sentetik Müvekkil A.Ş.")
+        page.check("input[name=kind][value=organization]")
+        page.click("form button[type=submit]:has-text('Kaydet')")
+        page.wait_for_url(re.compile(r".*done=client_created$"))
+        page.click("a.button:has-text('Yeni dosya')")
+        page.fill("input[name=title]", "Sentetik alacak davası")
+        page.fill("textarea[name=file_numbers]", "esas: 2026/987")
+        page.click("form button[type=submit]:has-text('Kaydet')")
+        page.wait_for_url(re.compile(r".*done=matter_created$"))
+        snap("11-matter")
+        page.goto(base + "/office/matters")
+        page.fill("input[name=q]", "2026/987")
+        page.wait_for_url(re.compile(r".*q=2026%2F987.*"))
+        assert page.locator("#matter-list a:has-text('Sentetik alacak davası')").is_visible()
+
+        # Administration: the first user is an admin.
+        page.click("nav a[href='/admin/users']")
+        snap("12-users")
+        page.click("a[href='/admin/system']")
+        assert page.locator("table.checks").is_visible()
+        snap("13-system")
+        page.click("a[href='/admin/audit']")
+        assert page.locator("code:has-text('matter.create')").first.is_visible()
+
         # Log out: back to the login page, the inbox is closed again.
         page.click("form[action='/logout'] button")
         page.wait_for_url(re.compile(r".*/login$"))

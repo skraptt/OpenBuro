@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% set nav = 'admin' %}
+{% set section = 'system' %}
+{% block title %}{{ _('admin.system') }}{% endblock %}
+{% block content %}
+<h1>{{ _('admin.title') }}</h1>
+{% include "admin/_tabs.html" %}
+<section class="card">
+  <h2>{{ _('admin.system') }}</h2>
+  <table class="items checks">
+    <tbody>
+    {% for c in checks %}
+      <tr class="level-{{ c.level }}">
+        <th scope="row">{{ _(c.key) }}</th>
+        <td><span class="dot {{ c.level }}" aria-label="{{ _('system.level.' ~ c.level) }}"></span> {{ c.value }}
+          {% if c.note %}<div class="muted">{{ _(c.note) }}</div>{% endif %}</td>
+      </tr>
+    {% endfor %}
+      <tr><th scope="row">{{ _('system.timezone') }}</th><td>{{ timezone }}</td></tr>
+    </tbody>
+  </table>
+</section>
+<section class="card">
+  <h2>{{ _('system.packs') }}</h2>
+  <table class="items">
+    <thead><tr><th scope="col">{{ _('item.jurisdiction') }}</th><th scope="col">{{ _('system.pack_version') }}</th><th scope="col">{{ _('system.rules_verified') }}</th></tr></thead>
+    <tbody>
+    {% for p in packs %}
+      <tr><td>{{ p.name }} <span class="muted">({{ p.id }})</span></td><td>{{ p.version }}</td>
+        <td>{% if p.verified < p.rules %}<span class="badge warning">{{ p.verified }} / {{ p.rules }}</span>{% else %}{{ p.verified }} / {{ p.rules }}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="hint">{{ _('system.rules_hint') }}</p>
+</section>
+{% endblock %}

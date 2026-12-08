@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% set nav = 'admin' %}
+{% set section = 'users' %}
+{% block title %}{{ u.name }}{% endblock %}
+{% block content %}
+<p><a href="/admin/users">← {{ _('admin.users') }}</a></p>
+{% if done %}<p class="alert success" role="status">{{ _('done.' ~ done) }}</p>{% endif %}
+{% if error %}<p class="alert error" role="alert">{{ _(error) }}</p>{% endif %}
+<h1>{{ u.name }}</h1>
+<dl class="meta">
+  <dt>{{ _('field.email') }}</dt><dd>{{ u.email or '—' }}</dd>
+  <dt>{{ _('admin.login') }}</dt><dd>{% if not u.password_hash %}{{ _('admin.no_login') }}{% elif u.totp_enabled %}{{ _('admin.two_factor_on') }}{% else %}{{ _('admin.two_factor_pending') }}{% endif %}{% if u.must_change_password %} · {{ _('admin.must_change') }}{% endif %}</dd>
+  <dt>{{ _('admin.created') }}</dt><dd>{{ fmt.datetime(u.created_at) }}</dd>
+</dl>
+
+<div class="columns">
+<div class="col-main">
+  <section class="card">
+    <h2>{{ _('admin.edit_user') }}</h2>
+    <form method="post" action="/admin/users/{{ u.id }}" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>{{ _('field.name') }} <input name="name" required maxlength="200" value="{{ u.name }}"></label>
+      <fieldset>
+        <legend>{{ _('field.role') }}</legend>
+        {% for r in roles %}<label class="inline"><input type="radio" name="role" value="{{ r }}" {% if r == u.role.value %}checked{% endif %}> {{ _('role.' ~ r) }}</label>{% endfor %}
+      </fieldset>
+      <label class="inline"><input type="checkbox" name="is_admin" value="true" {% if u.is_admin %}checked{% endif %}> {{ _('role.admin') }}</label>
+      <label class="inline"><input type="checkbox" name="is_active" value="true" {% if u.is_active %}checked{% endif %}> {{ _('admin.active') }}</label>
+      {% if is_self %}<p class="hint">{{ _('admin.self_hint') }}</p>{% endif %}
+      <div class="row"><button type="submit">{{ _('save') }}</button></div>
+    </form>
+  </section>
+  {% if events %}
+  <section class="card">
+    <h2>{{ _('admin.audit') }}</h2>
+    <ul class="plain">{% for e in events %}<li><span class="muted nowrap">{{ fmt.datetime(e.created_at) }}</span> <code>{{ e.action }}</code></li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+</div>
+<aside class="col-side">
+  {% if u.email %}
+  <section class="card">
+    <h2>{{ _('admin.set_password') }}</h2>
+    <form method="post" action="/admin/users/{{ u.id }}/password" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>{{ _('admin.initial_password') }} <input name="password" type="password" autocomplete="new-password" required minlength="12"></label>
+      <p class="hint">{{ _('admin.set_password_hint') }}</p>
+      <button type="submit" class="secondary small">{{ _('admin.set_password') }}</button>
+    </form>
+  </section>
+  {% endif %}
+  {% if u.totp_enabled %}
+  <section class="card">
+    <h2>{{ _('admin.reset_2fa') }}</h2>
+    <p class="hint">{{ _('admin.reset_2fa_hint') }}</p>
+    <form method="post" action="/admin/users/{{ u.id }}/reset-2fa">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="secondary small">{{ _('admin.reset_2fa') }}</button>
+    </form>
+  </section>
+  {% endif %}
+</aside>
+</div>
+{% endblock %}

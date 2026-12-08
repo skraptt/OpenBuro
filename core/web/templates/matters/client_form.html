@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% set nav = 'matters' %}
+{% block title %}{{ client.name if client else _('clients.new') }}{% endblock %}
+{% block content %}
+<p><a href="{{ '/office/clients/' ~ client.id if client else '/office/clients' }}">← {{ client.name if client else _('clients.title') }}</a></p>
+<h1>{{ _('clients.edit') if client else _('clients.new') }}</h1>
+{% include "_form_error.html" %}
+{% if similar %}
+<div class="alert warning" role="alert">
+  <p>{{ _('clients.similar') }}</p>
+  <ul>{% for c in similar %}<li><a href="/office/clients/{{ c.id }}">{{ c.name }}</a>{% if c.email %} <span class="muted">· {{ c.email }}</span>{% endif %}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+<form method="post" class="stack card form-wide" action="{{ '/office/clients/' ~ client.id ~ '/edit' if client else '/office/clients/new' }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <fieldset>
+    <legend>{{ _('client.kind') }}</legend>
+    {% for k in kinds %}<label class="inline"><input type="radio" name="kind" value="{{ k }}" {% if k == v.kind %}checked{% endif %}> {{ _('client.kind.' ~ k) }}</label>{% endfor %}
+  </fieldset>
+  <label>{{ _('field.name') }} <input name="name" required maxlength="300" value="{{ v.name }}"></label>
+  <label>{{ _('field.email') }} <input name="email" type="email" maxlength="300" value="{{ v.email }}"></label>
+  <label>{{ _('client.phone') }} <input name="phone" type="tel" maxlength="50" value="{{ v.phone }}"></label>
+  <label>{{ _('client.address') }} <textarea name="address" rows="3">{{ v.address }}</textarea></label>
+  <label>{{ _('matter.notes') }} <textarea name="notes" rows="3">{{ v.notes }}</textarea></label>
+  {% if similar %}<label class="inline"><input type="checkbox" name="confirmed" value="true" required> {{ _('clients.create_anyway') }}</label>{% endif %}
+  <div class="row"><button type="submit">{{ _('save') }}</button></div>
+</form>
+{% endblock %}

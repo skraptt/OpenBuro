@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% set nav = 'admin' %}
+{% set section = 'users' %}
+{% block title %}{{ _('admin.users') }}{% endblock %}
+{% block content %}
+<h1>{{ _('admin.title') }}</h1>
+{% include "admin/_tabs.html" %}
+{% if done %}<p class="alert success" role="status">{{ _('done.' ~ done) }}</p>{% endif %}
+<div class="columns">
+<div class="col-main">
+  <table class="items">
+    <thead><tr>
+      <th scope="col">{{ _('field.name') }}</th>
+      <th scope="col">{{ _('field.role') }}</th>
+      <th scope="col">{{ _('admin.login') }}</th>
+      <th scope="col">{{ _('inbox.col.status') }}</th>
+    </tr></thead>
+    <tbody>
+    {% for u in users %}
+      <tr>
+        <td><a href="/admin/users/{{ u.id }}">{{ u.name }}</a><div class="muted clip">{{ u.email or '—' }}</div></td>
+        <td>{{ _('role.' ~ u.role.value) }}{% if u.is_admin %} · {{ _('role.admin') }}{% endif %}</td>
+        <td>{% if not u.password_hash %}<span class="muted">{{ _('admin.no_login') }}</span>{% elif u.totp_enabled %}{{ _('admin.two_factor_on') }}{% else %}<span class="badge warning">{{ _('admin.two_factor_pending') }}</span>{% endif %}</td>
+        <td>{% if u.is_active %}{{ _('admin.active') }}{% else %}<span class="badge">{{ _('admin.inactive') }}</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<aside class="col-side">
+  <section class="card">
+    <h2>{{ _('admin.new_user') }}</h2>
+    {% include "_form_error.html" %}
+    <form method="post" action="/admin/users" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>{{ _('field.name') }} <input name="name" required maxlength="200" value="{{ v.name }}"></label>
+      <label>{{ _('field.email') }} <input name="email" type="email" maxlength="300" value="{{ v.email }}"></label>
+      <fieldset>
+        <legend>{{ _('field.role') }}</legend>
+        {% for r in roles %}<label class="inline"><input type="radio" name="role" value="{{ r }}" {% if r == v.role %}checked{% endif %}> {{ _('role.' ~ r) }}</label>{% endfor %}
+      </fieldset>
+      <label class="inline"><input type="checkbox" name="is_admin" value="true" {% if v.is_admin %}checked{% endif %}> {{ _('role.admin') }}</label>
+      <label>{{ _('admin.initial_password') }} <input name="initial_password" type="password" autocomplete="new-password" minlength="12">
+        <span class="hint">{{ _('admin.initial_password_hint') }}</span></label>
+      <button type="submit">{{ _('admin.create_user') }}</button>
+    </form>
+  </section>
+</aside>
+</div>
+{% endblock %}

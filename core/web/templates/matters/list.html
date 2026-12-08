@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% set nav = 'matters' %}
+{% set section = 'matters' %}
+{% block title %}{{ _('matters.title') }}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>{{ _('matters.title') }}</h1>
+  <a class="button" href="/office/matters/new">{{ _('matters.new') }}</a>
+</div>
+{% include "matters/_tabs.html" %}
+<form class="search" method="get" action="/office/matters" role="search"
+      hx-get="/office/matters" hx-target="#matter-list" hx-push-url="true" hx-trigger="input changed delay:400ms from:input[name=q], submit">
+  <input type="hidden" name="tab" value="{{ tab }}">
+  <label class="visually-hidden" for="matter-q">{{ _('matters.search') }}</label>
+  <input id="matter-q" type="search" name="q" value="{{ q }}" placeholder="{{ _('matters.search') }}">
+  <button type="submit" class="secondary small">{{ _('search') }}</button>
+</form>
+<div id="matter-list">
+  {% include "matters/_list.html" %}
+</div>
+{% endblock %}

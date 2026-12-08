@@ -20,6 +20,8 @@
       {% set pending = pending_count() %}
       <a href="/approvals" {% if nav == 'approvals' %}aria-current="page"{% endif %}>{{ _('nav.approvals') }}{% if pending %} <span class="pill" aria-label="{{ _('nav.pending', n=pending) }}">{{ pending }}</span>{% endif %}</a>
       <a href="/calendar" {% if nav == 'calendar' %}aria-current="page"{% endif %}>{{ _('nav.calendar') }}</a>
+      <a href="/office/matters" {% if nav == 'matters' %}aria-current="page"{% endif %}>{{ _('nav.matters') }}</a>
+      {% if user.is_admin %}<a href="/admin/users" {% if nav == 'admin' %}aria-current="page"{% endif %}>{{ _('nav.admin') }}</a>{% endif %}
     </nav>
     {% endif %}
     <div class="topbar-end">
