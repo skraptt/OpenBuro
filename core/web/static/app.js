@@ -12,3 +12,16 @@ document.addEventListener("submit", function (event) {
   // Disable after the browser has collected the form data.
   setTimeout(function () { button.disabled = true; }, 0);
 });
+
+// <button data-copy="element-id" data-copied="Copied">: copy that field's text.
+document.addEventListener("click", function (event) {
+  var button = event.target.closest("button[data-copy]");
+  if (!button || !navigator.clipboard) return;
+  var field = document.getElementById(button.getAttribute("data-copy"));
+  if (!field) return;
+  navigator.clipboard.writeText(field.value || field.textContent).then(function () {
+    var label = button.textContent;
+    button.textContent = button.getAttribute("data-copied");
+    setTimeout(function () { button.textContent = label; }, 2000);
+  });
+});
