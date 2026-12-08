@@ -4,10 +4,12 @@ from pathlib import Path
 
 import pytest
 
+from core.audit.models import ActorKind
 from core.inbound.models import Channel, Classification, InboundStatus, LinkMethod
+from core.matters.models import ClientKind, MatterStatus
 from core.proposals import ProposalStatus
 from core.users.models import UserRole
-from core.web import pages_inbox
+from core.web import pages_inbox, pages_matters
 from core.web.context import TEMPLATES_DIR
 from core.web.i18n import LANGUAGES, Formatter, catalog, negotiate, translate
 
@@ -20,8 +22,35 @@ DYNAMIC = {
     "proposal.": [p.value for p in ProposalStatus],
     "role.": [r.value for r in UserRole],
     "inbox.tab.": list(pages_inbox.TABS),
-    "done.": ["linked", "unlinked", "queued", "archived", "restored"],
+    "done.": [
+        "linked",
+        "unlinked",
+        "queued",
+        "archived",
+        "restored",
+        "recomputed",
+        "deadline_approve",
+        "deadline_reject",
+        "deadline_complete",
+        "task_approve",
+        "task_reject",
+        "task_complete",
+        "saved",
+        "matter_created",
+        "client_created",
+        "user_created",
+        "password_set",
+        "totp_reset",
+    ],
+    "matter.status.": [s.value for s in MatterStatus],
+    "matters.tab.": list(pages_matters.MATTER_TABS),
+    "client.kind.": [k.value for k in ClientKind],
+    "audit.actor.": [a.value for a in ActorKind],
+    "system.level.": ["ok", "warning", "error"],
 }
+# Keys that Python code passes to templates (form errors, status checks).
+PYTHON_KEY = re.compile(r'"((?:matter|client|admin|system|auth)\.[a-z_.]+)"')
+WEB_CODE = Path(TEMPLATES_DIR).parent
 PYTHON_KEYS = {
     "auth.error.generic",
     "auth.error.locked",
@@ -38,6 +67,8 @@ PYTHON_KEYS = {
 
 def _used_keys() -> set[str]:
     keys = set(PYTHON_KEYS)
+    for module in WEB_CODE.glob("pages_*.py"):
+        keys.update(PYTHON_KEY.findall(module.read_text("utf-8")))
     for template in Path(TEMPLATES_DIR).rglob("*.html"):
         for key in KEY.findall(template.read_text("utf-8")):
             if key.endswith("."):

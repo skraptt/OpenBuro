@@ -1,0 +1,34 @@
+<nav class="tabs subtabs" aria-label="{{ _('matters.filter') }}">
+  {% for name in tabs %}
+  <a href="/office/matters?tab={{ name }}&q={{ q | urlencode }}" hx-get="/office/matters?tab={{ name }}&q={{ q | urlencode }}" hx-target="#matter-list" hx-push-url="true"
+     {% if name == tab %}aria-current="page"{% endif %}>{{ _('matters.tab.' ~ name) }}</a>
+  {% endfor %}
+</nav>
+{% if rows %}
+<table class="items">
+  <thead><tr>
+    <th scope="col">{{ _('matter.title') }}</th>
+    <th scope="col">{{ _('matter.client') }}</th>
+    <th scope="col">{{ _('matter.file_numbers') }}</th>
+    <th scope="col">{{ _('inbox.col.status') }}</th>
+  </tr></thead>
+  <tbody>
+  {% for m, client_name in rows %}
+    <tr>
+      <td><a href="/office/matters/{{ m.id }}">{{ m.title }}</a>{% if m.reference %} <span class="muted">· {{ m.reference }}</span>{% endif %}</td>
+      <td class="clip">{{ client_name }}</td>
+      <td>{% for k, v in m.file_numbers.items() %}<span class="badge">{{ k }} {{ v }}</span>{% endfor %}</td>
+      <td><span class="badge matter-{{ m.status.value }}">{{ _('matter.status.' ~ m.status.value) }}</span>{% if m.court_recess_exempt %} <span class="badge warning">{{ _('deadline.recess_exempt') }}</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if has_more or offset %}
+<nav class="pager" aria-label="{{ _('pager.label') }}">
+  {% if offset %}<a href="/office/matters?tab={{ tab }}&q={{ q | urlencode }}&offset={{ [offset - page_size, 0] | max }}">← {{ _('pager.newer') }}</a>{% endif %}
+  {% if has_more %}<a href="/office/matters?tab={{ tab }}&q={{ q | urlencode }}&offset={{ offset + page_size }}">{{ _('pager.older') }} →</a>{% endif %}
+</nav>
+{% endif %}
+{% else %}
+<p class="empty">{{ _('matters.none') }}</p>
+{% endif %}

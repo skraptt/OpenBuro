@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% set nav = 'admin' %}
+{% set section = 'audit' %}
+{% block title %}{{ _('admin.audit') }}{% endblock %}
+{% block content %}
+<h1>{{ _('admin.title') }}</h1>
+{% include "admin/_tabs.html" %}
+<form class="search" method="get" action="/admin/audit">
+  <label>{{ _('audit.entity') }}
+    <select name="entity_type">
+      <option value="">—</option>
+      {% for t in types %}<option value="{{ t }}" {% if t == entity_type %}selected{% endif %}>{{ t }}</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit" class="secondary small">{{ _('search') }}</button>
+</form>
+<p class="hint">{{ _('audit.hint') }}</p>
+{% if events %}
+<table class="items">
+  <thead><tr>
+    <th scope="col">{{ _('audit.when') }}</th>
+    <th scope="col">{{ _('audit.who') }}</th>
+    <th scope="col">{{ _('audit.action') }}</th>
+    <th scope="col">{{ _('audit.detail') }}</th>
+  </tr></thead>
+  <tbody>
+  {% for e in events %}
+    <tr>
+      <td class="nowrap">{{ fmt.datetime(e.created_at) }}</td>
+      <td>{% if e.actor_user_id %}{{ names.get(e.actor_user_id, '?') }}{% else %}{{ _('audit.actor.' ~ e.actor_kind.value) }}{% endif %}{% if e.model %} <span class="muted">· {{ e.model }}</span>{% endif %}</td>
+      <td><code>{{ e.action }}</code></td>
+      <td class="clip"><code class="detail">{{ e.detail | tojson }}</code></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if has_more or offset %}
+<nav class="pager" aria-label="{{ _('pager.label') }}">
+  {% if offset %}<a href="/admin/audit?entity_type={{ entity_type or '' }}&offset={{ [offset - page_size, 0] | max }}">← {{ _('pager.newer') }}</a>{% endif %}
+  {% if has_more %}<a href="/admin/audit?entity_type={{ entity_type or '' }}&offset={{ offset + page_size }}">{{ _('pager.older') }} →</a>{% endif %}
+</nav>
+{% endif %}
+{% else %}<p class="empty">{{ _('audit.none') }}</p>{% endif %}
+{% endblock %}

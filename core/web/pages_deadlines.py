@@ -33,6 +33,7 @@ from core.tasks import service as tasks
 from core.tasks.models import Task
 from core.users.models import UserRole
 from core.web.context import Page, PageContext, redirect
+from core.web.forms import safe_back
 
 router = APIRouter(include_in_schema=False)
 
@@ -51,10 +52,6 @@ def _today(page: PageContext) -> date:
 
 def _is_lawyer(page: PageContext) -> bool:
     return page.user is not None and page.user.role is UserRole.LAWYER
-
-
-def _safe_back(back: str, default: str) -> str:
-    return back if back.startswith("/") and not back.startswith("//") else default
 
 
 def _matter_titles(session: Session, ids: set[uuid.UUID | None]) -> dict[uuid.UUID, str]:
@@ -163,7 +160,7 @@ def act_on_task(
     back: Annotated[str, Form(max_length=500)] = "/approvals",
 ) -> Response:
     tasks.act_on_task(page.session, task_id, action, _actor(page))
-    target = _safe_back(back, "/approvals")
+    target = safe_back(back, "/approvals")
     separator = "&" if "?" in target else "?"
     return redirect(page.request, f"{target}{separator}done=task_{action.value}")
 

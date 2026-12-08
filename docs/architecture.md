@@ -68,6 +68,13 @@ vendored under `core/web/static/vendor/`, 0BSD).
 | `/approvals` | proposed deadlines (earliest first) and tasks; tasks are approved or rejected in place |
 | `/approvals/deadline/{id}` | due date, steps and warnings. Lawyers can recompute from the real service date, then approve, reject or mark done. |
 | `/calendar?month=YYYY-MM` | month grid with deadlines, public holidays and the court recess, plus a list of overdue deadlines and those due in the next 14 days. On a phone, a list replaces the grid. |
+| `/office/matters`, `/office/clients` | search (name, client, office reference, official file number), create, edit, detail with items, deadlines and tasks. A new client with a similar name shows the existing ones first. |
+| `/admin/users` | admins only: add users (one-time password), change role, admin and active flags, set a one-time password, reset two-factor login |
+| `/admin/system` | admins only: schema version, mailbox last check, waiting and failed items, AI provider, cookie, two-factor coverage, free disk space, packs with their lawyer-verified rules. No secret is ever shown. |
+| `/admin/audit` | admins only: the audit log, filterable by record type |
+
+The JSON API keeps `/matters`, `/clients`, `/deadlines` and `/tasks`, so the pages live
+under `/office/` and `/approvals/`. A test checks that the API paths still answer JSON.
 
 **Security**
 - **Content-Security-Policy:** `'self'` only, no inline scripts or styles, no frames.

@@ -1,0 +1,5 @@
+<nav class="tabs" aria-label="{{ _('admin.sections') }}">
+  <a href="/admin/users" {% if section == 'users' %}aria-current="page"{% endif %}>{{ _('admin.users') }}</a>
+  <a href="/admin/system" {% if section == 'system' %}aria-current="page"{% endif %}>{{ _('admin.system') }}</a>
+  <a href="/admin/audit" {% if section == 'audit' %}aria-current="page"{% endif %}>{{ _('admin.audit') }}</a>
+</nav>

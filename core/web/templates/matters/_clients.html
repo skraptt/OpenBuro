@@ -1,0 +1,28 @@
+{% if clients %}
+<table class="items">
+  <thead><tr>
+    <th scope="col">{{ _('field.name') }}</th>
+    <th scope="col">{{ _('client.kind') }}</th>
+    <th scope="col">{{ _('field.email') }}</th>
+    <th scope="col">{{ _('clients.open_matters') }}</th>
+  </tr></thead>
+  <tbody>
+  {% for c in clients %}
+    <tr>
+      <td><a href="/office/clients/{{ c.id }}">{{ c.name }}</a></td>
+      <td>{{ _('client.kind.' ~ c.kind.value) }}</td>
+      <td class="clip">{{ c.email or '—' }}</td>
+      <td>{{ open_matters.get(c.id, 0) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if has_more or offset %}
+<nav class="pager" aria-label="{{ _('pager.label') }}">
+  {% if offset %}<a href="/office/clients?q={{ q | urlencode }}&offset={{ [offset - page_size, 0] | max }}">← {{ _('pager.newer') }}</a>{% endif %}
+  {% if has_more %}<a href="/office/clients?q={{ q | urlencode }}&offset={{ offset + page_size }}">{{ _('pager.older') }} →</a>{% endif %}
+</nav>
+{% endif %}
+{% else %}
+<p class="empty">{{ _('clients.none') }}</p>
+{% endif %}

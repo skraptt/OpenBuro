@@ -1,0 +1,4 @@
+<nav class="tabs" aria-label="{{ _('matters.sections') }}">
+  <a href="/office/matters" {% if section == 'matters' %}aria-current="page"{% endif %}>{{ _('matters.title') }}</a>
+  <a href="/office/clients" {% if section == 'clients' %}aria-current="page"{% endif %}>{{ _('clients.title') }}</a>
+</nav>

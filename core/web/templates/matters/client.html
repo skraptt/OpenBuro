@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% set nav = 'matters' %}
+{% block title %}{{ client.name }}{% endblock %}
+{% block content %}
+<p><a href="/office/clients">← {{ _('clients.title') }}</a></p>
+{% if done %}<p class="alert success" role="status">{{ _('done.' ~ done) }}</p>{% endif %}
+<div class="head-row">
+  <h1>{{ client.name }}</h1>
+  <a class="button secondary" href="/office/clients/{{ client.id }}/edit">{{ _('edit') }}</a>
+</div>
+<dl class="meta">
+  <dt>{{ _('client.kind') }}</dt><dd>{{ _('client.kind.' ~ client.kind.value) }}</dd>
+  {% if client.email %}<dt>{{ _('field.email') }}</dt><dd>{{ client.email }}</dd>{% endif %}
+  {% if client.phone %}<dt>{{ _('client.phone') }}</dt><dd>{{ client.phone }}</dd>{% endif %}
+  {% if client.address %}<dt>{{ _('client.address') }}</dt><dd class="pre">{{ client.address }}</dd>{% endif %}
+</dl>
+{% if client.notes %}<section class="card"><h2>{{ _('matter.notes') }}</h2><p class="pre">{{ client.notes }}</p></section>{% endif %}
+<section class="card">
+  <div class="head-row"><h2>{{ _('matters.title') }}</h2><a class="button secondary small" href="/office/matters/new?client_id={{ client.id }}">{{ _('matters.new') }}</a></div>
+  {% if matters %}
+  <ul class="plain">{% for m in matters %}<li><a href="/office/matters/{{ m.id }}">{{ m.title }}</a> <span class="badge matter-{{ m.status.value }}">{{ _('matter.status.' ~ m.status.value) }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="muted">{{ _('matters.none') }}</p>{% endif %}
+</section>
+{% endblock %}

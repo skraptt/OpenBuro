@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% set nav = 'matters' %}
+{% block title %}{{ matter.title }}{% endblock %}
+{% block content %}
+<p><a href="/office/matters">← {{ _('matters.title') }}</a></p>
+{% if done %}<p class="alert success" role="status">{{ _('done.' ~ done) }}</p>{% endif %}
+<div class="head-row">
+  <h1>{{ matter.title }}</h1>
+  <a class="button secondary" href="/office/matters/{{ matter.id }}/edit">{{ _('edit') }}</a>
+</div>
+<dl class="meta">
+  <dt>{{ _('matter.client') }}</dt><dd><a href="/office/clients/{{ client.id }}">{{ client.name }}</a></dd>
+  <dt>{{ _('matter.status') }}</dt><dd><span class="badge matter-{{ matter.status.value }}">{{ _('matter.status.' ~ matter.status.value) }}</span></dd>
+  {% if matter.reference %}<dt>{{ _('matter.reference') }}</dt><dd>{{ matter.reference }}</dd>{% endif %}
+  {% if matter.pack_id %}<dt>{{ _('item.jurisdiction') }}</dt><dd>{{ matter.pack_id | upper }}</dd>{% endif %}
+  {% for k, v in matter.file_numbers.items() %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}
+  {% if matter.court %}<dt>{{ _('item.court') }}</dt><dd>{{ matter.court }}</dd>{% endif %}
+  {% if matter.region %}<dt>{{ _('matter.region') }}</dt><dd>{{ matter.region }}</dd>{% endif %}
+  <dt>{{ _('deadline.recess') }}</dt><dd>{{ _('deadline.recess_exempt') if matter.court_recess_exempt else _('deadline.recess_applies') }}</dd>
+</dl>
+{% if matter.notes %}<section class="card"><h2>{{ _('matter.notes') }}</h2><p class="pre">{{ matter.notes }}</p></section>{% endif %}
+
+<div class="columns">
+<div class="col-main">
+  <section class="card">
+    <h2>{{ _('matter.items') }} <span class="count">{{ items | length }}</span></h2>
+    {% if items %}
+    <ul class="plain">
+      {% for i in items %}<li><span class="muted nowrap">{{ fmt.datetime(i.received_at) }}</span> <a href="/inbox/{{ i.id }}">{{ i.subject or _('inbox.no_subject') }}</a></li>{% endfor %}
+    </ul>
+    {% else %}<p class="muted">{{ _('matter.no_items') }}</p>{% endif %}
+  </section>
+</div>
+<aside class="col-side">
+  <section class="card">
+    <h2>{{ _('approvals.deadlines') }}</h2>
+    {% if deadlines %}
+    <ul class="plain">
+      {% for d in deadlines %}<li><strong class="nowrap">{{ fmt.date(d.due_date) }}</strong> <a href="/approvals/deadline/{{ d.id }}">{{ d.title }}</a> <span class="badge status-{{ d.status.value }}">{{ _('proposal.' ~ d.status.value) }}</span></li>{% endfor %}
+    </ul>
+    {% else %}<p class="muted">{{ _('matter.no_deadlines') }}</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2>{{ _('approvals.tasks') }}</h2>
+    {% if tasks %}
+    <ul class="plain">
+      {% for t in tasks %}<li>{{ t.title }} <span class="badge status-{{ t.status.value }}">{{ _('proposal.' ~ t.status.value) }}</span>
+        {% set back = '/office/matters/' ~ matter.id %}{% include "approvals/_task_actions.html" %}</li>{% endfor %}
+    </ul>
+    {% else %}<p class="muted">{{ _('matter.no_tasks') }}</p>{% endif %}
+  </section>
+</aside>
+</div>
+{% endblock %}

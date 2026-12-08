@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% set nav = 'matters' %}
+{% block title %}{{ matter.title if matter else _('matters.new') }}{% endblock %}
+{% block content %}
+<p><a href="{{ '/office/matters/' ~ matter.id if matter else '/office/matters' }}">← {{ matter.title if matter else _('matters.title') }}</a></p>
+<h1>{{ _('matters.edit') if matter else _('matters.new') }}</h1>
+{% include "_form_error.html" %}
+<form method="post" class="stack card form-wide" action="{{ '/office/matters/' ~ matter.id ~ '/edit' if matter else '/office/matters/new' }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <label>{{ _('matter.title') }} <input name="title" required maxlength="300" value="{{ v.title }}"></label>
+  {% if matter %}
+  <input type="hidden" name="client_id" value="{{ v.client_id }}">
+  <label>{{ _('matter.status') }}
+    <select name="status">{% for s in statuses %}<option value="{{ s }}" {% if s == v.status %}selected{% endif %}>{{ _('matter.status.' ~ s) }}</option>{% endfor %}</select>
+  </label>
+  {% else %}
+  <label>{{ _('matter.client') }}
+    <select name="client_id" required>
+      <option value="">—</option>
+      {% for c_id, c_name in clients %}<option value="{{ c_id }}" {% if c_id | string == v.client_id %}selected{% endif %}>{{ c_name }}</option>{% endfor %}
+    </select>
+    <span class="hint"><a href="/office/clients/new">{{ _('clients.new') }}</a></span>
+  </label>
+  {% endif %}
+  <label>{{ _('matter.reference') }} <input name="reference" maxlength="100" value="{{ v.reference }}"></label>
+  <label>{{ _('item.jurisdiction') }}
+    <select name="pack_id">
+      <option value="">—</option>
+      {% for pid, p in packs.items() %}<option value="{{ pid }}" {% if pid == v.pack_id %}selected{% endif %}>{{ p.manifest.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>{{ _('matter.file_numbers') }}
+    <textarea name="file_numbers" rows="3" placeholder="esas: 2026/123">{{ v.file_numbers }}</textarea>
+    <span class="hint">{{ _('matter.file_numbers_hint') }}</span>
+  </label>
+  <label>{{ _('item.court') }} <input name="court" maxlength="300" value="{{ v.court }}"></label>
+  <label>{{ _('matter.region') }} <input name="region" maxlength="32" value="{{ v.region }}">
+    <span class="hint">{{ _('matter.region_hint') }}</span></label>
+  <label class="inline"><input type="checkbox" name="court_recess_exempt" value="true" {% if v.court_recess_exempt %}checked{% endif %}> {{ _('deadline.recess_exempt') }}</label>
+  <p class="hint">{{ _('matter.recess_hint') }}</p>
+  <label>{{ _('matter.notes') }} <textarea name="notes" rows="4">{{ v.notes }}</textarea></label>
+  <div class="row"><button type="submit">{{ _('save') }}</button></div>
+</form>
+{% endblock %}
