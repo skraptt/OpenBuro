@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
+from starlette.routing import Route
 
 from core.ai.base import AIConfigError
 from core.ai.factory import build_provider
@@ -15,6 +16,7 @@ from core.auth.crypto import SecretBox
 from core.auth.ratelimit import SlidingWindowLimiter
 from core.auth.service import AuthError, LockedError, PasswordPolicyError
 from core.config import Settings, get_settings
+from core.db import get_session
 from core.errors import (
     AIUnavailableError,
     ConflictError,
@@ -23,6 +25,7 @@ from core.errors import (
     NotFoundError,
     UnsupportedMediaError,
 )
+from core.firm_mcp.server import FirmMCP, session_opener
 from core.packs.loader import discover
 from core.storage import FileStorage
 from core.web import setup as web
@@ -60,7 +63,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             except AIConfigError as exc:
                 log.error("AI assistant disabled: %s", exc)
                 app.state.ai_provider = None
-        yield
+        if not settings.mcp_enabled:
+            yield
+            return
+        # The firm's data for MCP clients (opt-in): /mcp, personal tokens, proposals only.
+        firm = FirmMCP(
+            session_opener(lambda: app.dependency_overrides.get(get_session, get_session)()),
+            app.state.packs,
+            redact=settings.mcp_redact,
+        )
+        app.router.routes.append(
+            Route("/mcp", firm, methods=["GET", "POST", "DELETE"], include_in_schema=False)
+        )
+        app.state.firm_mcp = firm
+        async with firm.lifespan():
+            yield
 
     app = FastAPI(title="OpenBüro", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
