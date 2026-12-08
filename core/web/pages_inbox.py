@@ -119,7 +119,7 @@ def _item(page: PageContext, item_id: uuid.UUID) -> InboundItem:
     return service.get_item(page.session, item_id)
 
 
-AI_ERRORS = frozenset({"off", "refused", "failed"})
+AI_ERRORS = frozenset({"off", "refused", "failed", "knowledge"})
 
 
 @router.get("/inbox/{item_id}")

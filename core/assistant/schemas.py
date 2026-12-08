@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -27,3 +27,22 @@ class ReplyDraftRead(BaseModel):
     edited: bool
     created_at: datetime
     updated_at: datetime
+
+
+class MatterQuestionCreate(BaseModel):
+    question: str = Field(min_length=1, max_length=2000)
+
+
+class MatterQuestionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    matter_id: uuid.UUID
+    question: str
+    answer: str
+    provider: str
+    model: str
+    language: str
+    consulted: list[dict[str, Any]]
+    redacted: bool
+    created_at: datetime

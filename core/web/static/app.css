@@ -144,6 +144,11 @@ details.draft .stack { margin-top: .6rem; }
 .inline-select select { width: auto; }
 button.danger { color: var(--danger); border-color: var(--danger); }
 
+details.qa { border-top: 1px solid var(--border); padding: .6rem 0; }
+details.qa summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
+.answer { margin: .5rem 0; }
+ul.consulted { margin: .2rem 0; padding-left: 1.2rem; font-size: .85rem; overflow-wrap: anywhere; }
+
 @media (max-width: 760px) {
   .columns { grid-template-columns: 1fr; }
   .items thead { display: none; }

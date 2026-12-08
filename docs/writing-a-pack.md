@@ -45,7 +45,7 @@ than the core supports is refused at startup with a clear message.
 | `deadline_rules()` | `list[DeadlineRule]`: how procedural deadlines are computed |
 | `holidays(year, region=None)` | `list[Holiday]`: days or periods (e.g. court recess) |
 | `classify_hints(item)` | `ClassificationHints`: document type, court, file numbers |
-| `knowledge_servers()` | `list[MCPServerConfig]`: legislation / case-law MCP servers |
+| `knowledge_servers()` | `list[MCPServerConfig]`: legislation / case-law MCP servers the assistant may query. Use `transport="http"` and read the URL and any token from the environment; return `[]` when nothing is configured (see [assistant.md](assistant.md)). |
 | `redaction_patterns()` | `list[RedactionPattern]`: local personal data to pseudonymize before AI calls |
 | `compute_deadline(rule_id, trigger_date, context)` | `DeadlineComputation`: due date, steps, warnings |
 | `estimate_service_date(item)` | `ServiceDateEstimate` or `None`: when an inbound item was legally served |

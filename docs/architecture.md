@@ -291,6 +291,15 @@ classifier. Everything it writes is a proposal for a lawyer to check.
 - **OpenBüro never sends mail.** Line breaks in the subject are removed, so a model
   cannot add headers such as `Bcc`.
 
+**Questions about a matter** (`POST /matters/{id}/questions`, or the box on the matter
+page). The model gets the same redacted records as the summary, plus the question. It
+may then call the tools of the packs' knowledge servers (MCP over Streamable HTTP,
+`core/assistant/knowledge.py`) for up to 6 turns before answering with citations.
+Providers implement `LLMProvider.chat` for this: one turn with optional tool calls.
+For Anthropic, the assistant content is echoed back unchanged, thinking blocks
+included, and the blocks a mid-output fallback requires are left out. Details and
+configuration: [assistant.md](assistant.md).
+
 ## Deadline engine (M3)
 
 Packs own the counting rules; the core only stores and audits the result.

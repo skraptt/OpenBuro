@@ -12,7 +12,9 @@ from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from core.api.deps import CsrfDep
+from core.assistant import questions
 from core.assistant import service as assistant
+from core.assistant.knowledge import knowledge_configs
 from core.audit.service import Actor
 from core.deadlines.models import Deadline
 from core.errors import AIUnavailableError
@@ -220,7 +222,7 @@ def create_matter(
     return redirect(page.request, f"/office/matters/{matter.id}?done=matter_created")
 
 
-AI_ERRORS = frozenset({"off", "refused", "failed"})
+AI_ERRORS = frozenset({"off", "refused", "failed", "knowledge"})
 
 
 @router.get("/office/matters/{matter_id}")
@@ -260,7 +262,36 @@ def matter_detail(
         summary_stale=bool(summary and assistant.is_stale(session, summary)),
         ai_on=page.request.app.state.ai_provider is not None,
         ai_error=ai_error if ai_error in AI_ERRORS else None,
+        questions=questions.recent_questions(session, matter.id),
+        knowledge=[c.title or c.name for c in knowledge_configs(_packs(page))],
     )
+
+
+@router.post("/office/matters/{matter_id}/questions")
+def ask_question(
+    page: Page,
+    _: CsrfDep,
+    matter_id: uuid.UUID,
+    question: Annotated[str, Form(max_length=2000)] = "",
+) -> Response:
+    if not question.strip():
+        return redirect(page.request, f"/office/matters/{matter_id}#questions")
+    try:
+        questions.ask(
+            page.session,
+            page.request.app.state.ai_provider,
+            _packs(page),
+            matter_id,
+            question,
+            _actor(page),
+            language=page.lang,
+            redact=page.settings.ai_redact,
+        )
+    except AIUnavailableError as exc:
+        return redirect(
+            page.request, f"/office/matters/{matter_id}?ai_error={exc.reason}#questions"
+        )
+    return redirect(page.request, f"/office/matters/{matter_id}?done=answered#questions")
 
 
 @router.post("/office/matters/{matter_id}/summary")
