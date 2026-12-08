@@ -2,6 +2,7 @@
 
 import logging
 import uuid
+from collections.abc import Callable
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -32,6 +33,49 @@ log = logging.getLogger(__name__)
 
 LANGUAGE_NAMES = {"tr": "Turkish", "de": "German", "en": "English"}
 OPEN = (ProposalStatus.PROPOSED, ProposalStatus.APPROVED)
+
+
+def call_model[R](
+    session: Session,
+    ai: Actor,
+    action: str,
+    entity_type: str,
+    entity_id: uuid.UUID,
+    detail: dict[str, object],
+    call: Callable[[], R],
+) -> R:
+    """Run a model call; a refusal or failure is audited and becomes AIUnavailableError."""
+    try:
+        return call()
+    except AIRefusedError as exc:
+        record(
+            session,
+            ai,
+            f"{action}.refused",
+            entity_type,
+            entity_id,
+            detail | {"category": exc.category},
+        )
+        session.commit()
+        raise AIUnavailableError("refused") from exc
+    except AIError as exc:
+        log.warning("%s failed: %s", action, exc)
+        record(
+            session,
+            ai,
+            f"{action}.failed",
+            entity_type,
+            entity_id,
+            detail | {"error": type(exc).__name__},
+        )
+        session.commit()
+        raise AIUnavailableError("failed") from exc
+
+
+def require_user(actor: Actor) -> uuid.UUID:
+    if actor.kind is not ActorKind.USER or actor.user_id is None:
+        raise ForbiddenError("only a user can ask the assistant")
+    return actor.user_id
 
 
 def redactor_for(session: Session, packs: dict[str, LoadedPack], enabled: bool) -> Redactor | None:
@@ -89,8 +133,7 @@ def generate_summary(
     redact: bool,
 ) -> MatterSummary:
     """Ask the model for a summary of the matter and store it. Raises AIUnavailableError."""
-    if actor.kind is not ActorKind.USER or actor.user_id is None:
-        raise ForbiddenError("only a user can ask the assistant")
+    require_user(actor)
     matter = get_matter(session, matter_id)
     if provider is None:
         raise AIUnavailableError("off")
@@ -105,34 +148,17 @@ def generate_summary(
         "redaction": redact,
         "language": language,
     }
-    try:
-        outcome = summarize_matter(
+    outcome = call_model(
+        session,
+        ai,
+        "ai.matter_summary",
+        "matter",
+        matter.id,
+        detail,
+        lambda: summarize_matter(
             provider, text, redactor=redactor, language=LANGUAGE_NAMES.get(language, "English")
-        )
-    except AIRefusedError as exc:
-        record(
-            session,
-            ai,
-            "ai.matter_summary.refused",
-            "matter",
-            matter.id,
-            detail | {"category": exc.category},
-        )
-        session.commit()
-        raise AIUnavailableError("refused") from exc
-    except AIError as exc:
-        log.warning("matter summary failed: %s", exc)
-        record(
-            session,
-            ai,
-            "ai.matter_summary.failed",
-            "matter",
-            matter.id,
-            detail | {"error": type(exc).__name__},
-        )
-        session.commit()
-        raise AIUnavailableError("failed") from exc
-
+        ),
+    )
     result = outcome.result
     summary = MatterSummary(
         matter_id=matter.id,

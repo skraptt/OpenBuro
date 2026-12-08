@@ -274,6 +274,23 @@ classifier. Everything it writes is a proposal for a lawyer to check.
   or an unreachable model, the API answers 503 and the page says why. The rest of
   OpenBüro keeps working.
 
+**Reply drafts** (`POST /inbound/{id}/reply-drafts`, or the card on the item page)
+- **Input:** the incoming message, its matter (title, client, file numbers, open
+  deadlines) and the lawyer's optional instruction.
+- **Language:** by default the language of the incoming message; tr, de or en on
+  request.
+- **Output:** a subject, a body ending in `[SIGNATURE]`, and notes on what to check
+  before sending. Gaps the model could not fill are written as `[DATE]`,
+  `[AMOUNT]`, ...
+- **Same rules as the summary:** redaction, deadlines only as given, items treated as
+  data, audit `ai.reply_draft`.
+- **Afterwards:** the lawyer edits the draft (`reply_draft.update`), copies it, or
+  downloads it as an `.eml` file (`reply_draft.download`). The file has `X-Unsent: 1`,
+  so Outlook opens it as a new message; it is addressed to the sender, with
+  `In-Reply-To` and `References` set.
+- **OpenBüro never sends mail.** Line breaks in the subject are removed, so a model
+  cannot add headers such as `Bcc`.
+
 ## Deadline engine (M3)
 
 Packs own the counting rules; the core only stores and audits the result.

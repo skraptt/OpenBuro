@@ -21,6 +21,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
+from core.assistant.models import ReplyDraft
 from core.audit.service import Actor
 from core.config import REPO_ROOT, Settings
 from core.deadlines import service as deadlines
@@ -96,15 +97,29 @@ def test_setup_login_and_inbox_in_a_browser(server: tuple[str, str]) -> None:
     base, url = server
     engine = create_engine(url)
     with Session(engine) as db:
+        item = InboundItem(
+            channel=Channel.MANUAL,
+            subject="Deneme tebligatı",
+            body_text="Sentetik içerik.",
+            received_at=datetime(2026, 12, 2, 7, 30, tzinfo=UTC),
+            attachments=[],
+            references=[],
+            extracted={},
+        )
+        db.add(item)
+        db.flush()
+        # A reply draft as the assistant would have written it (AI is off in this server).
         db.add(
-            InboundItem(
-                channel=Channel.MANUAL,
-                subject="Deneme tebligatı",
-                body_text="Sentetik içerik.",
-                received_at=datetime(2026, 12, 2, 7, 30, tzinfo=UTC),
-                attachments=[],
-                references=[],
-                extracted={},
+            ReplyDraft(
+                inbound_item_id=item.id,
+                provider="fake",
+                model="fake-draft",
+                language="auto",
+                subject="Re: Deneme tebligatı",
+                body="Sayın Müvekkil,\n\nBelgeyi aldık.\n\n[SIGNATURE]",
+                notes=["Tarihi kontrol edin."],
+                redacted=True,
+                edited=False,
             )
         )
         # A deadline the pipeline proposed from a guessed service date, a few days ago.
@@ -127,7 +142,9 @@ def test_setup_login_and_inbox_in_a_browser(server: tuple[str, str]) -> None:
     errors: list[str] = []
     with playwright_sync.sync_playwright() as p:
         browser = p.chromium.launch(executable_path=CHROMIUM) if CHROMIUM else p.chromium.launch()
-        page = browser.new_page(locale="tr-TR", viewport={"width": 1100, "height": 800})
+        context = browser.new_context(locale="tr-TR", viewport={"width": 1100, "height": 800})
+        context.grant_permissions(["clipboard-read", "clipboard-write"])
+        page = context.new_page()
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
 
@@ -163,6 +180,14 @@ def test_setup_login_and_inbox_in_a_browser(server: tuple[str, str]) -> None:
         page.click("text=Deneme tebligatı")
         page.wait_for_url(re.compile(r".*/inbox/[0-9a-f-]{36}$"))
         snap("5-item")
+        # The reply draft: app.js copies its text (and runs under the strict CSP).
+        assert page.locator(
+            "details.draft[open] summary:has-text('Re: Deneme tebligatı')"
+        ).is_visible()
+        page.click("button[data-copy]")
+        page.wait_for_selector("button[data-copy]:has-text('Kopyalandı')")
+        copied = page.evaluate("navigator.clipboard.readText()")
+        assert copied.startswith("Sayın Müvekkil,")
         page.click("form[action$='/archive'] button")
         assert page.locator(".alert.success").is_visible()
 
