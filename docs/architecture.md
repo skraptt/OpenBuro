@@ -318,6 +318,16 @@ suggestions. Urgent notes are marked in the inbox.
 If the caller asked to be called back, a callback task is created at once. It is
 approved, not proposed: the person taking the call decided it.
 
+**Voicemails.** Recordings are recognised by their content (`extract.audio_type`) and
+marked `audio`, whether they come as mail attachments or uploads. Before
+classification, `pipeline.transcribe_recordings` turns them into text with the local
+transcriber (`core/channels/phone/transcribe.py`, faster-whisper, the optional `voice`
+extra). The text is appended to `attachment_text`, so hints, linking and the AI see
+it. `extracted.transcript` keeps only metadata: language, length, model, errors.
+
+A bad recording is marked `error` and the item continues. An unavailable model raises,
+so the worker retries the item later. Setup: [phone.md](phone.md).
+
 ## Deadline engine (M3)
 
 Packs own the counting rules; the core only stores and audits the result.

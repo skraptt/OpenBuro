@@ -152,6 +152,8 @@ ul.consulted { margin: .2rem 0; padding-left: 1.2rem; font-size: .85rem; overflo
 .row.two { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
 .row.two label { display: flex; flex-direction: column; gap: .3rem; font-weight: 500; }
 
+form.upload input[type=file] { width: auto; max-width: 16rem; font-size: .85rem; padding: .25rem; }
+
 @media (max-width: 760px) {
   .row.two { grid-template-columns: 1fr; }
   .columns { grid-template-columns: 1fr; }

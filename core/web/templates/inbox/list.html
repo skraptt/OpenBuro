@@ -4,8 +4,18 @@
 {% block content %}
 <div class="head-row">
   <h1>{{ _('inbox.title') }}</h1>
-  <a class="button secondary" href="/inbox/calls/new">{{ _('call.new') }}</a>
+  <div class="row">
+    <a class="button secondary" href="/inbox/calls/new">{{ _('call.new') }}</a>
+    <form method="post" action="/inbox/upload" enctype="multipart/form-data" class="row upload">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label class="visually-hidden" for="upload-file">{{ _('upload.label') }}</label>
+      <input id="upload-file" type="file" name="file" required accept=".eml,message/rfc822,application/pdf,audio/*">
+      <button type="submit" class="secondary small" data-busy="{{ _('upload.working') }}">{{ _('upload.submit') }}</button>
+    </form>
+  </div>
 </div>
+{% if upload_error %}<p class="alert error" role="alert">{{ _('upload.error.' ~ upload_error) }}</p>{% endif %}
+<p class="hint">{{ _('upload.hint') }}</p>
 <div id="inbox-list">
   {% include "inbox/_list.html" %}
 </div>

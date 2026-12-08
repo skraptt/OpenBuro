@@ -6,17 +6,18 @@ from typing import Annotated, Any
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Form, Query
+from fastapi import APIRouter, File, Form, Query, UploadFile
 from fastapi.responses import Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from core.api.deps import CsrfDep
+from core.api.routers.inbound import MAX_UPLOAD_BYTES
 from core.assistant import replies
 from core.audit.service import Actor, record
 from core.channels.phone import notes
 from core.deadlines.models import Deadline
-from core.errors import AIUnavailableError, ConflictError, NotFoundError
+from core.errors import AIUnavailableError, ConflictError, NotFoundError, UnsupportedMediaError
 from core.inbound import service
 from core.inbound.extract import is_pdf
 from core.inbound.models import InboundItem, InboundStatus
@@ -31,6 +32,7 @@ from core.web.context import Page, PageContext, redirect
 router = APIRouter(include_in_schema=False)
 
 PAGE_SIZE = 50
+UPLOAD_ERRORS = frozenset({"too_large", "type", "duplicate"})
 # Tabs of the inbox. "open" is everything a person may still have to look at.
 TABS: dict[str, tuple[InboundStatus, ...]] = {
     "open": (
@@ -167,6 +169,32 @@ def _open_matters(session: Session) -> list[Any]:
     )
 
 
+@router.post("/inbox/upload")
+def upload_file(
+    page: Page,
+    _: CsrfDep,
+    file: Annotated[UploadFile, File()],
+) -> Response:
+    """An .eml message, a PDF or a recording (e.g. a voicemail), added by hand."""
+    data = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        return redirect(page.request, "/inbox?upload_error=too_large")
+    try:
+        item = service.upload(
+            page.session,
+            data,
+            filename=file.filename,
+            content_type=file.content_type,
+            storage=page.request.app.state.storage,
+            actor=_actor(page),
+        )
+    except UnsupportedMediaError:
+        return redirect(page.request, "/inbox?upload_error=type")
+    except ConflictError:
+        return redirect(page.request, "/inbox?upload_error=duplicate")
+    return redirect(page.request, f"/inbox/{item.id}?done=uploaded")
+
+
 @router.get("/")
 def home(page: Page) -> Response:
     return redirect(page.request, "/inbox")
@@ -177,6 +205,7 @@ def inbox(
     page: Page,
     tab: Annotated[str, Query(max_length=20)] = "open",
     offset: Annotated[int, Query(ge=0)] = 0,
+    upload_error: Annotated[str | None, Query(max_length=20)] = None,
 ) -> Response:
     statuses = TABS.get(tab, TABS["open"])
     stmt = (
@@ -197,6 +226,7 @@ def inbox(
         "offset": offset,
         "page_size": PAGE_SIZE,
         "has_more": has_more,
+        "upload_error": upload_error if upload_error in UPLOAD_ERRORS else None,
         "deadline_counts": _proposed_deadlines(page.session, [i.id for i in items]),
         "matters": _matter_titles(
             page.session,
@@ -250,6 +280,7 @@ def item_detail(
         hints=item.extracted.get("pack_hints", {}),
         done=done,
         drafts=replies.drafts_for(session, item.id),
+        transcription_on=page.settings.transcribe_enabled,
         draft_languages=replies.DRAFT_LANGUAGES,
         ai_on=page.request.app.state.ai_provider is not None,
         ai_error=ai_error if ai_error in AI_ERRORS else None,

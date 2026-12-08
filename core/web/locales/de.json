@@ -176,6 +176,7 @@
   "done.token_revoked": "Schlüssel widerrufen.",
   "done.totp_reset": "Zwei-Faktor zurückgesetzt.",
   "done.unlinked": "Zuordnung entfernt; diese Akte wird nicht erneut vorgeschlagen.",
+  "done.uploaded": "Datei hochgeladen; sie wird wie andere Eingänge verarbeitet.",
   "done.user_created": "Benutzer angelegt. Das Einmalpasswort bitte auf sicherem Weg übermitteln.",
   "draft.body": "Text",
   "draft.copied": "Kopiert",
@@ -238,6 +239,8 @@
   "item.actions": "Aktionen",
   "item.archive": "Archivieren",
   "item.attachment_text": "Aus Anhängen gelesener Text",
+  "item.audio_off": "Tonaufnahme (Transkription aus)",
+  "item.audio_pending": "wird transkribiert",
   "item.channel": "Kanal",
   "item.classification": "Kategorie",
   "item.confirm": "Bestätigen",
@@ -262,6 +265,7 @@
   "item.summary": "Zusammenfassung",
   "item.summary_hint": "Von der KI erstellt; maßgeblich ist der Originaltext.",
   "item.text": "Text",
+  "item.transcribed": "transkribiert",
   "item.unarchive": "Wiederherstellen",
   "item.undo_link": "Zuordnung aufheben",
   "item.unreadable": "Nicht lesbar",
@@ -422,5 +426,12 @@
   "tokens.setup": "Mit dem Assistenten verbinden",
   "tokens.setup_hint": "In die MCP-Konfiguration eintragen. Auf dem Rechner muss das Stammzertifikat der Kanzlei installiert sein (docs/https.md).",
   "tokens.title": "MCP-Zugangsschlüssel",
-  "tokens.valid_for": "Gültig für"
+  "tokens.valid_for": "Gültig für",
+  "upload.error.duplicate": "Diese Datei wurde schon hochgeladen.",
+  "upload.error.too_large": "Die Datei ist größer als 25 MB.",
+  "upload.error.type": "Dieser Dateityp wird nicht unterstützt: .eml, PDF oder eine Tonaufnahme hochladen.",
+  "upload.hint": "Sie können E-Mails (.eml), PDFs oder Tonaufnahmen (Sprachnachrichten) hochladen, bis 25 MB. Aufnahmen werden, falls eingeschaltet, auf dem Kanzleiserver transkribiert.",
+  "upload.label": "Datei",
+  "upload.submit": "Hochladen",
+  "upload.working": "Wird hochgeladen …"
 }

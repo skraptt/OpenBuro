@@ -54,11 +54,13 @@
         <span class="muted">{{ (file.get('size', 0) / 1024) | round(1) }} KB</span>
         {% if file.get('text_status') == 'no_text' %}<span class="badge warning">{{ _('item.no_text_layer') }}</span>{% endif %}
         {% if file.get('text_status') == 'error' %}<span class="badge warning">{{ _('item.unreadable') }}</span>{% endif %}
+        {% if file.get('text_status') == 'audio' %}<span class="badge">{{ _('item.audio_pending') if transcription_on else _('item.audio_off') }}</span>{% endif %}
+        {% if file.get('text_status') == 'transcribed' %}<span class="badge suggestion">{{ _('item.transcribed') }}</span>{% endif %}
       </li>
       {% endfor %}
     </ul>
     {% if item.attachment_text %}
-    <details><summary>{{ _('item.attachment_text') }}</summary><pre class="message">{{ item.attachment_text }}</pre></details>
+    <details {% if item.extracted.get('transcript') %}open{% endif %}><summary>{{ _('item.attachment_text') }}</summary><pre class="message">{{ item.attachment_text }}</pre></details>
     {% endif %}
   </section>
   {% endif %}

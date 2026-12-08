@@ -45,7 +45,7 @@ MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 @router.post("/upload", response_model=InboundItemRead, status_code=status.HTTP_201_CREATED)
 def upload(
     request: Request,
-    file: Annotated[UploadFile, File(description=".eml message or PDF document")],
+    file: Annotated[UploadFile, File(description=".eml message, PDF document or audio recording")],
     session: SessionDep,
     actor: ActorDep,
 ) -> InboundItem:

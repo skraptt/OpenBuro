@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from core.audit.service import Actor, record
 from core.channels.email.parse import parse_email
 from core.errors import ConflictError, NotFoundError, UnsupportedMediaError
-from core.inbound.extract import is_pdf
+from core.inbound.extract import audio_type, is_pdf
 from core.inbound.ingest import ingest_email, ingest_file
 from core.inbound.models import (
     AUTO_LINK_METHODS,
@@ -181,7 +181,8 @@ def upload(
     storage: FileStorage,
     actor: Actor,
 ) -> InboundItem:
-    """Take in an uploaded .eml or PDF. The worker processes it like any other item."""
+    """Take in an uploaded .eml, PDF or recording (a voicemail). The worker processes it
+    like any other item; recordings are transcribed if transcription is on."""
     if not data:
         raise UnsupportedMediaError("the uploaded file is empty")
     if (filename or "").lower().endswith(".eml") or content_type == "message/rfc822":
@@ -196,18 +197,21 @@ def upload(
             storage=storage,
             actor=actor,
         )
-    elif is_pdf(data):
+    elif is_pdf(data) or audio_type(data):
         item = ingest_file(
             session,
             data,
             filename=filename,
-            content_type="application/pdf",
+            # The type comes from the content, never from what the browser claims.
+            content_type="application/pdf" if is_pdf(data) else audio_type(data),
             source=UPLOAD_SOURCE,
             storage=storage,
             actor=actor,
         )
     else:
-        raise UnsupportedMediaError("only .eml messages and PDF documents can be uploaded")
+        raise UnsupportedMediaError(
+            "only .eml messages, PDF documents and audio recordings can be uploaded"
+        )
     if item is None:
         session.rollback()
         raise ConflictError("this message or file was already received")

@@ -43,6 +43,10 @@ every incoming item through the pipeline. AI is off by default; see `.env.exampl
 local model (`docker compose --profile ollama up`) or an external provider, which needs
 an explicit opt-in. Details: [docs/architecture.md](docs/architecture.md).
 
+Calls can be written down as call notes, and voicemails (e-mailed by the phone
+system, or uploaded) are transcribed on the firm's own server if switched on: see
+[docs/phone.md](docs/phone.md).
+
 ## Adding a country
 
 ```bash

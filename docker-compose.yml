@@ -3,7 +3,11 @@
 # Local AI model (optional): `docker compose --profile ollama up`, see .env.example.
 
 x-app: &app
-  build: .
+  build:
+    context: .
+    args:
+      # "voice" adds voicemail transcription (docs/phone.md).
+      OPENBURO_BUILD_EXTRAS: ${OPENBURO_BUILD_EXTRAS:-}
   restart: unless-stopped
   depends_on:
     db:
@@ -16,6 +20,7 @@ x-app: &app
     OPENBURO_STORAGE_DIR: /var/lib/openburo/files
   volumes:
     - files:/var/lib/openburo/files
+    - models:/var/lib/openburo/models
 
 services:
   db:
@@ -90,3 +95,4 @@ volumes:
   ollama-models:
   caddy-data:
   caddy-config:
+  models:

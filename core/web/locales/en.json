@@ -176,6 +176,7 @@
   "done.token_revoked": "The token was revoked.",
   "done.totp_reset": "Two-factor login was reset.",
   "done.unlinked": "Link removed; this matter will not be suggested again.",
+  "done.uploaded": "The file was uploaded; it will be processed like other items.",
   "done.user_created": "The user was added. Give them the one-time password through a safe channel.",
   "draft.body": "Text",
   "draft.copied": "Copied",
@@ -238,6 +239,8 @@
   "item.actions": "Actions",
   "item.archive": "Archive",
   "item.attachment_text": "Text read from attachments",
+  "item.audio_off": "recording (transcription off)",
+  "item.audio_pending": "to be transcribed",
   "item.channel": "Channel",
   "item.classification": "Category",
   "item.confirm": "Confirm",
@@ -262,6 +265,7 @@
   "item.summary": "Summary",
   "item.summary_hint": "Written by the AI; the original text is what counts.",
   "item.text": "Text",
+  "item.transcribed": "transcribed",
   "item.unarchive": "Restore",
   "item.undo_link": "Undo link",
   "item.unreadable": "Unreadable",
@@ -422,5 +426,12 @@
   "tokens.setup": "Connect your assistant",
   "tokens.setup_hint": "Add this to your MCP configuration. The firm's root certificate must be installed on your computer (docs/https.md).",
   "tokens.title": "MCP access tokens",
-  "tokens.valid_for": "Valid for"
+  "tokens.valid_for": "Valid for",
+  "upload.error.duplicate": "This file was already uploaded.",
+  "upload.error.too_large": "The file is larger than 25 MB.",
+  "upload.error.type": "This file type is not supported: upload an .eml, a PDF or a recording.",
+  "upload.hint": "You can upload e-mails (.eml), PDFs or recordings (voicemails), up to 25 MB. Recordings are transcribed on the firm's server if that is switched on.",
+  "upload.label": "File",
+  "upload.submit": "Upload",
+  "upload.working": "Uploading…"
 }
