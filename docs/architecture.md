@@ -21,6 +21,9 @@ See CLAUDE.md §3 for the target picture. This page describes what exists now.
 | `core/worker.py` | Background worker: `python -m core.worker` |
 | `core/deadlines/calc.py` | Country-neutral date arithmetic and holiday lookup for deadline rules |
 | `core/packs/conformance.py` | Checks every jurisdiction pack must pass (`python -m core.packs.conformance`) |
+| `core/packs/scaffold.py` | Skeleton of a new pack (`python -m core.packs.scaffold`, [writing-a-pack.md](writing-a-pack.md)) |
+| `core/firm_mcp/` | MCP server for the firm's data at `/mcp` (opt-in, personal tokens, proposals only; [assistant.md](assistant.md)) |
+| `core/apitokens/` | Personal access tokens (SHA-256 stored, scopes, expiry) |
 | `packs/<id>/` | Jurisdiction packs |
 | `migrations/` | Alembic migrations |
 
@@ -250,6 +253,55 @@ Nothing is ever sent.
   (ai), `inbound.process`, `inbound.failed`. No message content is written to the log.
 - `uv run python -m scripts.eval_classify` measures a real provider on the labelled synthetic set in
   `eval/`. It asks before sending anything; it is never run in CI.
+
+## AI assistant (M5)
+
+`core/assistant/` builds on the same provider layer, opt-in and redaction as the
+classifier. Everything it writes is a proposal for a lawyer to check.
+
+**Matter summary** (`POST /matters/{id}/summary`, or the button on the matter page)
+- **Input:** the matter's facts, its open deadlines and tasks, and its 40 most recent
+  items, oldest first, numbered `[1]`, `[2]`, ... Each item is capped; so is the total.
+- **Output:** overview, facts with the items they come from, parties, stage, open
+  points and next steps, in the user's interface language.
+- **Deadlines:** the model is given the deadlines as facts and told never to compute
+  one. Proposed deadlines are marked as such.
+- **Redaction:** before sending, the pack patterns and the names of all clients are
+  replaced by placeholders; the stored answer has the names put back.
+- **Storage:** each summary is stored in `matter_summaries` with the model, the
+  language and the items it saw. A newer item marks it as out of date.
+- **Audit:** `ai.matter_summary` is written with the actor kind `ai`, the model and the
+  requesting user. The detail has counts only: items, placeholders per kind and
+  tokens, never content. Failures are written as `.refused` / `.failed`.
+- **Errors:** with AI off, unsafe settings (an external provider without the opt-in)
+  or an unreachable model, the API answers 503 and the page says why. The rest of
+  OpenBüro keeps working.
+
+**Reply drafts** (`POST /inbound/{id}/reply-drafts`, or the card on the item page)
+- **Input:** the incoming message, its matter (title, client, file numbers, open
+  deadlines) and the lawyer's optional instruction.
+- **Language:** by default the language of the incoming message; tr, de or en on
+  request.
+- **Output:** a subject, a body ending in `[SIGNATURE]`, and notes on what to check
+  before sending. Gaps the model could not fill are written as `[DATE]`,
+  `[AMOUNT]`, ...
+- **Same rules as the summary:** redaction, deadlines only as given, items treated as
+  data, audit `ai.reply_draft`.
+- **Afterwards:** the lawyer edits the draft (`reply_draft.update`), copies it, or
+  downloads it as an `.eml` file (`reply_draft.download`). The file has `X-Unsent: 1`,
+  so Outlook opens it as a new message; it is addressed to the sender, with
+  `In-Reply-To` and `References` set.
+- **OpenBüro never sends mail.** Line breaks in the subject are removed, so a model
+  cannot add headers such as `Bcc`.
+
+**Questions about a matter** (`POST /matters/{id}/questions`, or the box on the matter
+page). The model gets the same redacted records as the summary, plus the question. It
+may then call the tools of the packs' knowledge servers (MCP over Streamable HTTP,
+`core/assistant/knowledge.py`) for up to 6 turns before answering with citations.
+Providers implement `LLMProvider.chat` for this: one turn with optional tool calls.
+For Anthropic, the assistant content is echoed back unchanged, thinking blocks
+included, and the blocks a mid-output fallback requires are left out. Details and
+configuration: [assistant.md](assistant.md).
 
 ## Deadline engine (M3)
 

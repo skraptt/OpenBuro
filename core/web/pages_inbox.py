@@ -10,14 +10,16 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from core.api.deps import CsrfDep
+from core.assistant import replies
 from core.audit.service import Actor, record
 from core.deadlines.models import Deadline
-from core.errors import ConflictError, NotFoundError
+from core.errors import AIUnavailableError, ConflictError, NotFoundError
 from core.inbound import service
 from core.inbound.extract import is_pdf
 from core.inbound.models import InboundItem, InboundStatus
 from core.inbound.schemas import InboundItemUpdate
 from core.matters.models import Client, Matter, MatterStatus
+from core.packs.loader import LoadedPack
 from core.proposals import ProposalStatus
 from core.storage import FileStorage, StorageError
 from core.tasks.models import Task
@@ -117,8 +119,16 @@ def _item(page: PageContext, item_id: uuid.UUID) -> InboundItem:
     return service.get_item(page.session, item_id)
 
 
+AI_ERRORS = frozenset({"off", "refused", "failed", "knowledge"})
+
+
 @router.get("/inbox/{item_id}")
-def item_detail(page: Page, item_id: uuid.UUID, done: str | None = None) -> Response:
+def item_detail(
+    page: Page,
+    item_id: uuid.UUID,
+    done: str | None = None,
+    ai_error: Annotated[str | None, Query(max_length=20)] = None,
+) -> Response:
     item = _item(page, item_id)
     session = page.session
     open_matters = session.execute(
@@ -146,6 +156,10 @@ def item_detail(page: Page, item_id: uuid.UUID, done: str | None = None) -> Resp
         ),
         hints=item.extracted.get("pack_hints", {}),
         done=done,
+        drafts=replies.drafts_for(session, item.id),
+        draft_languages=replies.DRAFT_LANGUAGES,
+        ai_on=page.request.app.state.ai_provider is not None,
+        ai_error=ai_error if ai_error in AI_ERRORS else None,
     )
 
 
@@ -226,6 +240,67 @@ def download(page: Page, item_id: uuid.UUID, index: int) -> Response:
                 f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename)}"
             ),
             # Even if a browser decided to render it: no scripts, no same-origin access.
+            "Content-Security-Policy": "sandbox; default-src 'none'",
+        },
+    )
+
+
+# --- Reply drafts (M5): written by the AI, edited here, never sent by OpenBüro ----------
+
+
+@router.post("/inbox/{item_id}/drafts")
+def create_draft(
+    page: Page,
+    _: CsrfDep,
+    item_id: uuid.UUID,
+    instruction: Annotated[str, Form(max_length=2000)] = "",
+    language: Annotated[str, Form(max_length=8)] = "auto",
+) -> Response:
+    packs: dict[str, LoadedPack] = page.request.app.state.packs
+    try:
+        replies.generate_draft(
+            page.session,
+            page.request.app.state.ai_provider,
+            packs,
+            item_id,
+            _actor(page),
+            instruction=instruction.strip() or None,
+            language=language if language in replies.DRAFT_LANGUAGES else "auto",
+            redact=page.settings.ai_redact,
+        )
+    except AIUnavailableError as exc:
+        return redirect(page.request, f"/inbox/{item_id}?ai_error={exc.reason}#drafts")
+    return redirect(page.request, f"/inbox/{item_id}?done=draft_created#drafts")
+
+
+@router.post("/inbox/drafts/{draft_id}")
+def save_draft(
+    page: Page,
+    _: CsrfDep,
+    draft_id: uuid.UUID,
+    subject: Annotated[str, Form(max_length=1000)],
+    body: Annotated[str, Form(max_length=100_000)],
+) -> Response:
+    draft = replies.update_draft(page.session, draft_id, subject, body, _actor(page))
+    return redirect(page.request, f"/inbox/{draft.inbound_item_id}?done=draft_saved#drafts")
+
+
+@router.post("/inbox/drafts/{draft_id}/delete")
+def delete_draft(page: Page, _: CsrfDep, draft_id: uuid.UUID) -> Response:
+    item_id = replies.delete_draft(page.session, draft_id, _actor(page))
+    return redirect(page.request, f"/inbox/{item_id}?done=draft_deleted#drafts")
+
+
+@router.get("/inbox/drafts/{draft_id}/eml")
+def download_draft(page: Page, draft_id: uuid.UUID) -> Response:
+    """An unsent e-mail file: Outlook and most mail programs open it as a new message."""
+    draft = replies.get_draft(page.session, draft_id)
+    data = replies.to_eml(page.session, draft, _actor(page))
+    return Response(
+        data,
+        media_type="message/rfc822",
+        headers={
+            "Content-Disposition": 'attachment; filename="reply.eml"',
             "Content-Security-Policy": "sandbox; default-src 'none'",
         },
     )

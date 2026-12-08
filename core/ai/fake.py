@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 from pydantic import BaseModel
 
-from core.ai.base import StructuredResult, T
+from core.ai.base import ChatMessage, ChatTurn, StructuredResult, T, ToolSpec
 
 
 @dataclass
@@ -23,6 +23,9 @@ class FakeProvider:
     model: str = "fake-model"
     external: bool = False
     calls: list[FakeCall] = field(default_factory=list)
+    # For chat(): returns the model's next turn (text and/or tool calls) or raises.
+    chat_respond: Callable[[str, list[ChatMessage], list[ToolSpec]], ChatTurn] | None = None
+    chat_calls: list[tuple[str, list[ChatMessage], list[ToolSpec]]] = field(default_factory=list)
 
     def structured(
         self, *, system: str, user: str, schema: type[T], max_tokens: int = 4096
@@ -34,3 +37,16 @@ class FakeProvider:
         return StructuredResult(
             output=output, provider=self.name, model=self.model, input_tokens=10, output_tokens=5
         )
+
+    def chat(
+        self,
+        *,
+        system: str,
+        messages: list[ChatMessage],
+        tools: list[ToolSpec],
+        max_tokens: int = 8192,
+    ) -> ChatTurn:
+        if self.chat_respond is None:
+            raise TypeError("this fake provider has no chat_respond")
+        self.chat_calls.append((system, list(messages), list(tools)))
+        return self.chat_respond(system, messages, tools)

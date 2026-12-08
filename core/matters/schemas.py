@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -86,3 +86,18 @@ class MatterRead(BaseModel):
     notes: str | None
     created_at: datetime
     updated_at: datetime
+
+
+class MatterSummaryRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    matter_id: uuid.UUID
+    provider: str
+    model: str
+    language: str
+    content: dict[str, Any]
+    item_ids: list[str]
+    items_until: datetime | None
+    redacted: bool
+    created_at: datetime
