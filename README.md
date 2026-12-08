@@ -12,7 +12,7 @@ without explicit approval.
   (Turkey first, Germany next).
 - **License:** AGPL-3.0 (core).
 
-> **Status:** early development (milestone M3: deadline engine and Türkiye pack v0).
+> **Status:** early development (milestone M4: web interface for the office network).
 > Not usable in production yet.
 
 See [CLAUDE.md](CLAUDE.md) for the vision and milestone plan,
@@ -22,15 +22,21 @@ See [CLAUDE.md](CLAUDE.md) for the vision and milestone plan,
 ## Running
 
 ```bash
-cp .env.example .env   # then set POSTGRES_PASSWORD and OPENBURO_SECRET_KEY
-docker compose up --build
+cp .env.example .env   # then set POSTGRES_PASSWORD, OPENBURO_SECRET_KEY, OPENBURO_SITE_ADDRESS
+docker compose up -d --build
 ```
 
-Open <http://127.0.0.1:8000>: the first visit creates the first account, then sets up
-two-factor login with an authenticator app (see
+Then open `https://openburo.internal` from any office computer. Before that:
+1. Point that name to the server, in the office router or in each computer's hosts file.
+2. Install the office certificate once on each device (`scripts/export-root-cert.sh`).
+
+[docs/https.md](docs/https.md) explains both steps, with instructions for Windows,
+macOS, Linux, iPhone and Android.
+
+The first visit creates the first account, then sets up two-factor login with an
+authenticator app (see
 [docs/architecture.md](docs/architecture.md#login-and-permissions-m4)). The interface is in
-Turkish, German and English. Until the HTTPS proxy for the office network is in place
-(M4), keep it on this machine. The JSON API is documented at `/docs`.
+Turkish, German and English; the JSON API is documented at `/docs`.
 
 The `worker` service reads the firm's mailbox (read-only, `OPENBURO_IMAP_*`) and runs
 every incoming item through the pipeline. AI is off by default; see `.env.example` for a

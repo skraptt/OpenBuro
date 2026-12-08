@@ -40,3 +40,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t openburo-api .
+      - name: Compose file and Caddyfile are valid
+        run: |
+          printf 'POSTGRES_PASSWORD=ci\n' > .env
+          docker compose config --quiet
+          docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2.11.9-alpine caddy validate --config /etc/caddy/Caddyfile
