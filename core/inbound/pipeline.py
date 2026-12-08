@@ -37,6 +37,10 @@ from core.tasks.models import Task
 
 log = logging.getLogger(__name__)
 
+# Keys of InboundItem.extracted that people or channels wrote and processing must keep:
+# rejected matter suggestions, the facts of a call note, a voicemail transcript.
+KEPT_ON_REPROCESS = frozenset({"rejected_matter_ids", "phone_note", "transcript"})
+
 # Statuses the pipeline may set; anything else was decided by a person and is kept.
 _PIPELINE_STATUSES = (InboundStatus.NEW, InboundStatus.CLASSIFIED, InboundStatus.LINKED)
 
@@ -270,9 +274,7 @@ def _propose_deadlines(
 def process_item(session: Session, item: InboundItem, ctx: PipelineContext) -> None:
     hints = collect_hints(ctx.packs, item)
     hints_json = {pid: h.model_dump(exclude_defaults=True) for pid, h in hints.items()}
-    extracted: dict[str, Any] = {
-        k: v for k, v in item.extracted.items() if k == "rejected_matter_ids"
-    }
+    extracted: dict[str, Any] = {k: v for k, v in item.extracted.items() if k in KEPT_ON_REPROCESS}
     extracted["pack_hints"] = hints_json
 
     ai: ClassificationOutput | None = None

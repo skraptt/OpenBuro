@@ -43,6 +43,16 @@ every incoming item through the pipeline. AI is off by default; see `.env.exampl
 local model (`docker compose --profile ollama up`) or an external provider, which needs
 an explicit opt-in. Details: [docs/architecture.md](docs/architecture.md).
 
+## Adding a country
+
+```bash
+uv run python -m core.packs.scaffold xx --name "Exampleland" --country XX --language xx --timezone Europe/Example
+```
+
+This creates a pack skeleton. [docs/writing-a-pack.md](docs/writing-a-pack.md) walks
+through the rest: holidays, deadline rules with sources and examples, counting, and
+verification by a lawyer of that country.
+
 ## Development
 
 Requires [uv](https://docs.astral.sh/uv/) and a PostgreSQL 16 database for tests.

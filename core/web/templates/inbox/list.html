@@ -2,7 +2,10 @@
 {% set nav = 'inbox' %}
 {% block title %}{{ _('inbox.title') }}{% endblock %}
 {% block content %}
-<h1>{{ _('inbox.title') }}</h1>
+<div class="head-row">
+  <h1>{{ _('inbox.title') }}</h1>
+  <a class="button secondary" href="/inbox/calls/new">{{ _('call.new') }}</a>
+</div>
 <div id="inbox-list">
   {% include "inbox/_list.html" %}
 </div>

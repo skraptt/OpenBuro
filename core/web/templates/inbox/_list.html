@@ -24,7 +24,10 @@
       <td class="nowrap">{{ fmt.datetime(item.received_at) }}</td>
       <td class="clip">{{ item.sender or '—' }}</td>
       <td>
-        <a href="/inbox/{{ item.id }}">{{ item.subject or _('inbox.no_subject') }}</a>
+        {% set call = item.extracted.get('phone_note') %}
+        {% if call %}<span class="badge">{{ _('channel.phone_note') }}</span>{% endif %}
+        {% if call and call.get('urgent') %}<span class="badge deadline">{{ _('call.urgent_badge') }}</span>{% endif %}
+        <a href="/inbox/{{ item.id }}">{{ item.subject or (_('call.default_subject') if call else _('inbox.no_subject')) }}</a>
         {% if item.summary %}<div class="muted clip">{{ item.summary }}</div>{% endif %}
       </td>
       <td class="clip">

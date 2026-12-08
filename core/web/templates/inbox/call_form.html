@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% set nav = 'inbox' %}
+{% block title %}{{ _('call.title') }}{% endblock %}
+{% block content %}
+<p><a href="/inbox">← {{ _('inbox.back') }}</a></p>
+<h1>{{ _('call.title') }}</h1>
+{% include "_form_error.html" %}
+<form method="post" action="/inbox/calls/new" class="stack card form-wide">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="row two">
+    <label>{{ _('call.caller') }} <input name="caller_name" maxlength="200" value="{{ v.get('caller_name', '') }}" autocomplete="off"></label>
+    <label>{{ _('call.phone') }} <input name="phone" type="tel" maxlength="50" value="{{ v.get('phone', '') }}" autocomplete="off"></label>
+  </div>
+  <label>{{ _('call.time') }} <input name="called_at" type="datetime-local" required value="{{ v.get('called_at', '') }}"></label>
+  <label>{{ _('call.subject') }} <input name="subject" maxlength="300" value="{{ v.get('subject', '') }}"></label>
+  <label>{{ _('call.note') }} <textarea name="note" rows="8" maxlength="20000" required>{{ v.get('note', '') }}</textarea>
+    <span class="hint">{{ _('call.note_hint') }}</span></label>
+  {% if open_matters %}
+  <label>{{ _('item.link_by_hand') }}
+    <select name="matter_id">
+      <option value="">{{ _('call.no_matter') }}</option>
+      {% for m_id, m_title, client_name in open_matters %}
+      <option value="{{ m_id }}" {% if m_id | string == v.get('matter_id') %}selected{% endif %}>{{ m_title }} · {{ client_name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  {% endif %}
+  <label class="inline"><input type="checkbox" name="callback" value="true" {% if v.get('callback') %}checked{% endif %}> {{ _('call.callback') }}</label>
+  <label class="inline"><input type="checkbox" name="urgent" value="true" {% if v.get('urgent') %}checked{% endif %}> {{ _('call.urgent') }}</label>
+  <div class="row"><button type="submit">{{ _('save') }}</button></div>
+</form>
+{% endblock %}

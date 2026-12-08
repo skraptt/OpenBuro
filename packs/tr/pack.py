@@ -4,13 +4,14 @@
   document types) and redaction patterns (T.C. Kimlik No, Turkish phone numbers).
 - M3: holidays incl. arife half days and adli tatil, HMK / İİK / CMK / İYUK deadline
   rules with step-by-step explanations, e-tebligat service date estimate.
+- M5: knowledge server: a Türk Mevzuat MCP server at OPENBURO_TR_MEVZUAT_MCP_URL.
 
 Planned (see CLAUDE.md §7):
 - Sources: e-Tebligat / KEP mailbox first. No UYAP access until the legal
   question in CLAUDE.md §7 is settled.
-- Knowledge: Türk Mevzuat MCP.
 """
 
+import os
 from datetime import date
 
 from core.inbound.schemas import InboundItemRead
@@ -29,6 +30,10 @@ from core.packs.interface import (
 from . import calendar, deadlines
 from .classify import classify_text, normalize_file_number
 from .redaction import PATTERNS
+
+# The Türk Mevzuat MCP server the assistant may query (legislation texts). Empty: off.
+MEVZUAT_URL_ENV = "OPENBURO_TR_MEVZUAT_MCP_URL"
+MEVZUAT_TOKEN_ENV = "OPENBURO_TR_MEVZUAT_MCP_TOKEN"
 
 
 class TurkeyPack:
@@ -53,7 +58,20 @@ class TurkeyPack:
         return hints
 
     def knowledge_servers(self) -> list[MCPServerConfig]:
-        return []
+        """Türk Mevzuat MCP, if the firm configured its address (docs/assistant.md)."""
+        url = os.environ.get(MEVZUAT_URL_ENV, "").strip()
+        if not url:
+            return []
+        token = os.environ.get(MEVZUAT_TOKEN_ENV, "").strip()
+        return [
+            MCPServerConfig(
+                name="tr-mevzuat",
+                title="Türk Mevzuat",
+                transport="http",
+                url=url,
+                headers={"Authorization": f"Bearer {token}"} if token else {},
+            )
+        ]
 
     def redaction_patterns(self) -> list[RedactionPattern]:
         return list(PATTERNS)

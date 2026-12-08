@@ -35,7 +35,7 @@ h2 { font-size: 1.05rem; margin: 0 0 .6rem; }
 button, .button { display: inline-block; font: inherit; background: var(--accent); color: var(--accent-text);
   border: 1px solid var(--accent); border-radius: var(--radius); padding: .5rem 1rem; cursor: pointer; text-decoration: none; }
 button.secondary, .button.secondary { background: transparent; color: var(--accent); }
-button.small, select { font-size: .9rem; padding: .3rem .6rem; }
+button.small, .button.small, select { font-size: .9rem; padding: .3rem .6rem; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 input, select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--radius); padding: .5rem; width: 100%; }
@@ -133,7 +133,27 @@ textarea { font: inherit; color: var(--text); background: var(--surface); border
 .dot.warning { background: var(--warn); } .dot.error { background: var(--danger); }
 code.detail { font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+.assistant h3 { font-size: .95rem; margin: .8rem 0 .3rem; }
+.assistant ul, .assistant ol { margin: 0; padding-left: 1.2rem; }
+button[aria-busy="true"] { opacity: .7; cursor: progress; }
+
+details.draft { border-top: 1px solid var(--border); padding: .6rem 0; }
+details.draft summary { cursor: pointer; font-weight: 500; overflow-wrap: anywhere; }
+details.draft .stack { margin-top: .6rem; }
+.inline-select { display: inline-flex; gap: .4rem; align-items: center; }
+.inline-select select { width: auto; }
+button.danger { color: var(--danger); border-color: var(--danger); }
+
+details.qa { border-top: 1px solid var(--border); padding: .6rem 0; }
+details.qa summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
+.answer { margin: .5rem 0; }
+ul.consulted { margin: .2rem 0; padding-left: 1.2rem; font-size: .85rem; overflow-wrap: anywhere; }
+
+.row.two { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.row.two label { display: flex; flex-direction: column; gap: .3rem; font-weight: 500; }
+
 @media (max-width: 760px) {
+  .row.two { grid-template-columns: 1fr; }
   .columns { grid-template-columns: 1fr; }
   .items thead { display: none; }
   .items tr { display: block; border-bottom: 1px solid var(--border); padding: .4rem 0; }
