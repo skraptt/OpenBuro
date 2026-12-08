@@ -16,6 +16,7 @@ from fastapi.responses import Response
 from sqlalchemy import func, select, text
 
 from core.api.deps import CsrfDep
+from core.apitokens.models import ApiToken
 from core.audit import service as audit_service
 from core.audit.models import AuditEvent
 from core.audit.service import Actor
@@ -343,6 +344,23 @@ def _status(page: PageContext) -> dict[str, Any]:
         )
     )
 
+    active_tokens = (
+        session.scalar(
+            select(func.count()).where(ApiToken.revoked_at.is_(None), ApiToken.expires_at > now)
+        )
+        or 0
+    )
+    if settings.mcp_enabled:
+        checks.append(
+            Check(
+                "system.mcp",
+                f"/mcp · {active_tokens}",
+                "ok" if settings.mcp_redact else "warning",
+                "system.note.mcp_on" if settings.mcp_redact else "system.note.mcp_unredacted",
+            )
+        )
+    else:
+        checks.append(Check("system.mcp", "—", "ok", "system.note.mcp_off"))
     checks.append(_disk_check(settings.storage_dir))
 
     packs: dict[str, LoadedPack] = page.request.app.state.packs

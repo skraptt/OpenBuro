@@ -63,6 +63,23 @@ class Settings(BaseSettings):
     login_lock_minutes: int = 15
     login_ip_limit: int = 30  # attempts per IP address per 10 minutes
 
+    # --- MCP server for the firm's data (M5, docs/assistant.md). Off unless the firm opts in:
+    # its clients are usually external AI assistants. ---
+    mcp_enabled: bool = False
+    # Replace personal data with placeholders in what the MCP server returns.
+    mcp_redact: bool = True
+    mcp_token_max_days: int = 365
+
+    # --- Voicemail transcription (M6). Local faster-whisper; needs the "voice" extra. ---
+    transcribe_enabled: bool = False
+    # A faster-whisper model name ("small", "medium", "large-v3", ...) or a local directory.
+    whisper_model: str = "small"
+    # Where downloaded models are kept (a volume in Docker).
+    whisper_model_dir: Path = REPO_ROOT / "data" / "models"
+    # Empty: detect the language of each recording.
+    whisper_language: str = ""
+    transcribe_max_minutes: int = 15
+
     # --- Worker ---
     worker_max_attempts: int = 5
     worker_idle_seconds: float = 5.0

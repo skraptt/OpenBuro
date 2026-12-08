@@ -25,6 +25,7 @@ from core.ai.base import AIConfigError, AIError
 from core.ai.factory import build_provider
 from core.audit.service import Actor, record
 from core.channels.email.imap import ImapMailbox, MailboxConfig, MailboxError, poll_mailbox
+from core.channels.phone.transcribe import build_transcriber
 from core.config import Settings, get_settings
 from core.db import _session_factory
 from core.inbound.models import InboundItem, InboundStatus
@@ -165,18 +166,28 @@ def main() -> None:
         log.error("cannot start: %s", exc)
         sys.exit(2)
     config = MailboxConfig.from_settings(settings)
+    storage = FileStorage(settings.storage_dir)
+    transcriber = build_transcriber(settings)
     worker = Worker(
         settings,
         _session_factory(),
-        PipelineContext(packs=packs, provider=provider, redact=settings.ai_redact),
+        PipelineContext(
+            packs=packs,
+            provider=provider,
+            redact=settings.ai_redact,
+            transcriber=transcriber,
+            storage=storage,
+            transcribe_language=settings.whisper_language or None,
+        ),
         ImapMailbox(config) if config else None,
-        FileStorage(settings.storage_dir),
+        storage,
     )
     log.info(
-        "worker started: packs=%s ai=%s mailbox=%s",
+        "worker started: packs=%s ai=%s mailbox=%s transcription=%s",
         ",".join(packs) or "-",
         f"{provider.name}:{provider.model}" if provider else "off",
         settings.imap_source if config else "off",
+        transcriber.name if transcriber else "off",
     )
     signal.signal(signal.SIGTERM, worker.stop)
     signal.signal(signal.SIGINT, worker.stop)

@@ -24,8 +24,10 @@ from core.ai.classify import (
 )
 from core.ai.redact import Redactor
 from core.audit.service import Actor, record
+from core.channels.phone.transcribe import Transcriber, TranscriptionError
 from core.deadlines import service as deadline_service
 from core.deadlines.models import Deadline
+from core.inbound.extract import TextStatus
 from core.inbound.linking import FileNumberMatcher, Normalizer, find_link
 from core.inbound.models import Classification, InboundItem, InboundStatus
 from core.inbound.schemas import InboundItemRead
@@ -33,9 +35,14 @@ from core.matters.models import Client, Matter
 from core.packs.interface import ClassificationHints, DeadlineContext, RedactionPattern
 from core.packs.loader import LoadedPack
 from core.proposals import initial_state
+from core.storage import FileStorage, StorageError
 from core.tasks.models import Task
 
 log = logging.getLogger(__name__)
+
+# Keys of InboundItem.extracted that people or channels wrote and processing must keep:
+# rejected matter suggestions, the facts of a call note, a voicemail transcript.
+KEPT_ON_REPROCESS = frozenset({"rejected_matter_ids", "phone_note", "transcript"})
 
 # Statuses the pipeline may set; anything else was decided by a person and is kept.
 _PIPELINE_STATUSES = (InboundStatus.NEW, InboundStatus.CLASSIFIED, InboundStatus.LINKED)
@@ -46,6 +53,10 @@ class PipelineContext:
     packs: dict[str, LoadedPack] = field(default_factory=dict)
     provider: LLMProvider | None = None
     redact: bool = True
+    # Voicemail transcription (M6): both are needed to turn recordings into text.
+    transcriber: Transcriber | None = None
+    storage: FileStorage | None = None
+    transcribe_language: str | None = None
 
     def redaction_patterns(self) -> list[RedactionPattern]:
         return [p for loaded in self.packs.values() for p in loaded.pack.redaction_patterns()]
@@ -267,12 +278,68 @@ def _propose_deadlines(
     return record_
 
 
+TRANSCRIPT_LABEL = "Transcript of the recording"
+
+
+def transcribe_recordings(session: Session, item: InboundItem, ctx: PipelineContext) -> None:
+    """Turn the item's recordings into text, before classification (M6).
+
+    A recording that cannot be read is marked ``error`` and the item goes on; a model
+    that cannot be loaded raises TranscriberUnavailable, so the worker retries later.
+    """
+    if ctx.transcriber is None or ctx.storage is None:
+        return
+    attachments = [dict(a) for a in item.attachments]
+    pending = [i for i, a in enumerate(attachments) if a.get("text_status") == TextStatus.AUDIO]
+    if not pending:
+        return
+    texts: list[str] = []
+    results: list[dict[str, Any]] = []
+    for index in pending:
+        meta = attachments[index]
+        try:
+            data = ctx.storage.read(meta["storage_key"])
+            transcript = ctx.transcriber.transcribe(data, language=ctx.transcribe_language)
+        except (StorageError, KeyError, TranscriptionError) as exc:
+            meta["text_status"] = TextStatus.ERROR.value
+            results.append({"index": index, "error": type(exc).__name__})
+            continue
+        meta["text_status"] = TextStatus.TRANSCRIBED.value
+        if transcript.text:
+            texts.append(
+                f"[{TRANSCRIPT_LABEL}: {meta.get('filename') or 'audio'}]\n{transcript.text}"
+            )
+        results.append(
+            {
+                "index": index,
+                "language": transcript.language,
+                "seconds": round(transcript.duration),
+                "chars": len(transcript.text),
+                "model": transcript.model,
+            }
+        )
+    item.attachments = attachments
+    item.attachment_text = "\n\n".join(t for t in (item.attachment_text, *texts) if t) or None
+    item.extracted = {**item.extracted, "transcript": results}
+    record(
+        session,
+        Actor.system(),
+        "inbound.transcribe",
+        "inbound_item",
+        item.id,
+        {
+            "recordings": len(results),
+            "errors": sum(1 for r in results if "error" in r),
+            "model": ctx.transcriber.name,
+        },
+    )
+
+
 def process_item(session: Session, item: InboundItem, ctx: PipelineContext) -> None:
+    transcribe_recordings(session, item, ctx)
     hints = collect_hints(ctx.packs, item)
     hints_json = {pid: h.model_dump(exclude_defaults=True) for pid, h in hints.items()}
-    extracted: dict[str, Any] = {
-        k: v for k, v in item.extracted.items() if k == "rejected_matter_ids"
-    }
+    extracted: dict[str, Any] = {k: v for k, v in item.extracted.items() if k in KEPT_ON_REPROCESS}
     extracted["pack_hints"] = hints_json
 
     ai: ClassificationOutput | None = None
