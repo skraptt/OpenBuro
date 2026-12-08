@@ -47,6 +47,7 @@ DYNAMIC = {
         "draft_deleted",
         "answered",
         "token_revoked",
+        "call_saved",
     ],
     "tokens.scope.": ["read", "propose"],
     "draft.lang.": ["auto", "tr", "de", "en"],
@@ -58,7 +59,7 @@ DYNAMIC = {
     "system.level.": ["ok", "warning", "error"],
 }
 # Keys that Python code passes to templates (form errors, status checks).
-PYTHON_KEY = re.compile(r'"((?:matter|client|admin|system|auth|tokens)\.[a-z_.]+)"')
+PYTHON_KEY = re.compile(r'"((?:matter|client|admin|system|auth|tokens|call)\.[a-z_.]+)"')
 WEB_CODE = Path(TEMPLATES_DIR).parent
 PYTHON_KEYS = {
     "auth.error.generic",

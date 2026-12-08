@@ -15,6 +15,19 @@
   {% endif %}
 </dl>
 
+{% set call = item.extracted.get('phone_note') %}
+{% if call %}
+<section class="card">
+  <h2>{{ _('channel.phone_note') }}</h2>
+  <dl class="meta">
+    {% if call.get('caller_name') %}<dt>{{ _('call.caller') }}</dt><dd>{{ call['caller_name'] }}</dd>{% endif %}
+    {% if call.get('phone') %}<dt>{{ _('call.phone') }}</dt><dd><a href="tel:{{ call['phone'] | replace(' ', '') }}">{{ call['phone'] }}</a></dd>{% endif %}
+    <dt>{{ _('call.time') }}</dt><dd>{{ fmt.datetime(item.received_at) }}</dd>
+  </dl>
+  {% if call.get('urgent') %}<p><span class="badge deadline">{{ _('call.urgent_badge') }}</span></p>{% endif %}
+  {% if call.get('callback') %}<p class="alert warning">{{ _('call.callback') }}</p>{% endif %}
+</section>
+{% endif %}
 <div class="columns">
 <div class="col-main">
   {% if item.summary %}

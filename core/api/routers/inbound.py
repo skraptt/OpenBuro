@@ -7,6 +7,8 @@ from core.api.deps import ActorDep, AIProviderDep, PacksDep, PageDep, SessionDep
 from core.assistant import replies
 from core.assistant.models import ReplyDraft
 from core.assistant.schemas import ReplyDraftCreate, ReplyDraftRead
+from core.channels.phone import notes
+from core.channels.phone.notes import PhoneNoteCreate
 from core.inbound import service
 from core.inbound.models import Classification, InboundItem, InboundStatus
 from core.inbound.schemas import InboundItemCreate, InboundItemRead, InboundItemUpdate
@@ -119,3 +121,9 @@ def create_reply_draft(
         language=data.language,
         redact=settings.ai_redact,
     )
+
+
+@router.post("/phone-notes", response_model=InboundItemRead, status_code=status.HTTP_201_CREATED)
+def create_phone_note(data: PhoneNoteCreate, session: SessionDep, actor: ActorDep) -> InboundItem:
+    """A call written down by a person. It is processed like any other inbound item."""
+    return notes.create_phone_note(session, data, actor)

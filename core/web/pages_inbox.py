@@ -1,8 +1,10 @@
 """Inbox: the list of inbound items and one item with its attachments and links."""
 
 import uuid
+from datetime import datetime
 from typing import Annotated, Any
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Form, Query
 from fastapi.responses import Response
@@ -12,6 +14,7 @@ from sqlalchemy.orm import Session
 from core.api.deps import CsrfDep
 from core.assistant import replies
 from core.audit.service import Actor, record
+from core.channels.phone import notes
 from core.deadlines.models import Deadline
 from core.errors import AIUnavailableError, ConflictError, NotFoundError
 from core.inbound import service
@@ -72,6 +75,96 @@ def _matter_titles(session: Session, ids: set[uuid.UUID]) -> dict[uuid.UUID, str
     if not ids:
         return {}
     return dict(session.execute(select(Matter.id, Matter.title).where(Matter.id.in_(ids))).all())
+
+
+@router.get("/inbox/calls/new")
+def new_call(page: Page, matter_id: uuid.UUID | None = None) -> Response:
+    """Form for a phone call written down by a person."""
+    now = datetime.now(ZoneInfo(page.settings.timezone))
+    return page.render(
+        "inbox/call_form.html",
+        v={"called_at": f"{now:%Y-%m-%dT%H:%M}", "matter_id": str(matter_id or "")},
+        open_matters=_open_matters(page.session),
+        error=None,
+    )
+
+
+@router.post("/inbox/calls/new")
+def create_call(
+    page: Page,
+    _: CsrfDep,
+    note: Annotated[str, Form(max_length=20_000)] = "",
+    caller_name: Annotated[str, Form(max_length=200)] = "",
+    phone: Annotated[str, Form(max_length=50)] = "",
+    called_at: Annotated[str, Form(max_length=20)] = "",
+    subject: Annotated[str, Form(max_length=300)] = "",
+    callback: Annotated[bool, Form()] = False,
+    urgent: Annotated[bool, Form()] = False,
+    matter_id: Annotated[str, Form(max_length=40)] = "",
+) -> Response:
+    shown = {
+        "note": note,
+        "caller_name": caller_name,
+        "phone": phone,
+        "called_at": called_at,
+        "subject": subject,
+        "callback": callback,
+        "urgent": urgent,
+        "matter_id": matter_id,
+    }
+    tz = ZoneInfo(page.settings.timezone)
+    error: tuple[str, dict[str, str]] | None = None
+    when: datetime | None = None
+    matter: uuid.UUID | None = None
+    try:
+        when = datetime.fromisoformat(called_at).replace(tzinfo=tz) if called_at else None
+    except ValueError:
+        error = ("call.error.time", {})
+    try:
+        matter = uuid.UUID(matter_id) if matter_id else None
+    except ValueError:
+        error = ("call.error.matter", {})
+    if not note.strip():
+        error = ("call.error.note", {})
+    if error or when is None:
+        return page.render(
+            "inbox/call_form.html",
+            status_code=422,
+            v=shown,
+            open_matters=_open_matters(page.session),
+            error=error or ("call.error.time", {}),
+        )
+    who = notes.sender_of(
+        notes.PhoneNoteCreate(caller_name=caller_name, phone=phone, called_at=when, note=note)
+    )
+    item = notes.create_phone_note(
+        page.session,
+        notes.PhoneNoteCreate(
+            caller_name=caller_name,
+            phone=phone,
+            called_at=when,
+            subject=subject,
+            note=note,
+            callback=callback,
+            urgent=urgent,
+            matter_id=matter,
+        ),
+        _actor(page),
+        callback_title=page.t("call.callback_task", who=who or page.t("call.unknown_caller")),
+    )
+    return redirect(page.request, f"/inbox/{item.id}?done=call_saved")
+
+
+def _open_matters(session: Session) -> list[Any]:
+    return list(
+        session.execute(
+            select(Matter.id, Matter.title, Client.name)
+            .join(Client, Client.id == Matter.client_id)
+            .where(Matter.status == MatterStatus.OPEN)
+            .order_by(Matter.title)
+            .limit(500)
+        ).all()
+    )
 
 
 @router.get("/")

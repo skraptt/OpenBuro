@@ -303,6 +303,21 @@ For Anthropic, the assistant content is echoed back unchanged, thinking blocks
 included, and the blocks a mid-output fallback requires are left out. Details and
 configuration: [assistant.md](assistant.md).
 
+## Phone (M6)
+
+**Call notes.** A person writes down a call on *Inbox → Call note*
+(`POST /inbound/phone-notes`). It becomes an inbound item with channel `phone_note`;
+the sender is "name (number)" and the note is the text. It then goes through the same
+pipeline as mail: classification, a link by file number or a suggestion, and
+proposals.
+
+`extracted.phone_note` keeps the call's facts: caller, number, callback, urgent.
+Processing and reprocessing keep this key, as they keep the rejected matter
+suggestions. Urgent notes are marked in the inbox.
+
+If the caller asked to be called back, a callback task is created at once. It is
+approved, not proposed: the person taking the call decided it.
+
 ## Deadline engine (M3)
 
 Packs own the counting rules; the core only stores and audits the result.

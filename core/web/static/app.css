@@ -149,7 +149,11 @@ details.qa summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere;
 .answer { margin: .5rem 0; }
 ul.consulted { margin: .2rem 0; padding-left: 1.2rem; font-size: .85rem; overflow-wrap: anywhere; }
 
+.row.two { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.row.two label { display: flex; flex-direction: column; gap: .3rem; font-weight: 500; }
+
 @media (max-width: 760px) {
+  .row.two { grid-template-columns: 1fr; }
   .columns { grid-template-columns: 1fr; }
   .items thead { display: none; }
   .items tr { display: block; border-bottom: 1px solid var(--border); padding: .4rem 0; }
