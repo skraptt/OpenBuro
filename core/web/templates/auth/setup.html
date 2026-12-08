@@ -1,0 +1,18 @@
+{% extends "auth/_box.html" %}
+{% block title %}{{ _('setup.title') }}{% endblock %}
+{% block heading %}{{ _('setup.title') }}{% endblock %}
+{% block form %}
+<p>{{ _('setup.intro') }}</p>
+<form method="post" action="/setup" class="stack">
+  <label>{{ _('field.name') }}<input name="name" required maxlength="200" value="{{ name or '' }}" autocomplete="name"></label>
+  <label>{{ _('field.email') }}<input name="email" type="email" required maxlength="320" value="{{ email or '' }}" autocomplete="username"></label>
+  <label>{{ _('field.password') }}<input name="password" type="password" required minlength="12" autocomplete="new-password"></label>
+  <p class="hint">{{ _('setup.password_hint') }}</p>
+  <fieldset>
+    <legend>{{ _('field.role') }}</legend>
+    <label class="inline"><input type="radio" name="role" value="lawyer" checked> {{ _('role.lawyer') }}</label>
+    <label class="inline"><input type="radio" name="role" value="staff"> {{ _('role.staff') }}</label>
+  </fieldset>
+  <button type="submit">{{ _('setup.submit') }}</button>
+</form>
+{% endblock %}

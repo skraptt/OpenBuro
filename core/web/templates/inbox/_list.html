@@ -1,0 +1,56 @@
+<nav class="tabs" aria-label="{{ _('inbox.filter') }}">
+  {% for name in tabs %}
+  <a href="/inbox?tab={{ name }}"
+     hx-get="/inbox?tab={{ name }}" hx-target="#inbox-list" hx-push-url="true"
+     {% if name == tab %}aria-current="page"{% endif %}>
+    {{ _('inbox.tab.' ~ name) }} <span class="count">{{ counts[name] }}</span>
+  </a>
+  {% endfor %}
+</nav>
+{% if items %}
+<table class="items">
+  <thead>
+    <tr>
+      <th scope="col">{{ _('inbox.col.received') }}</th>
+      <th scope="col">{{ _('inbox.col.sender') }}</th>
+      <th scope="col">{{ _('inbox.col.subject') }}</th>
+      <th scope="col">{{ _('inbox.col.matter') }}</th>
+      <th scope="col">{{ _('inbox.col.status') }}</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for item in items %}
+    <tr>
+      <td class="nowrap">{{ fmt.datetime(item.received_at) }}</td>
+      <td class="clip">{{ item.sender or '—' }}</td>
+      <td>
+        <a href="/inbox/{{ item.id }}">{{ item.subject or _('inbox.no_subject') }}</a>
+        {% if item.summary %}<div class="muted clip">{{ item.summary }}</div>{% endif %}
+      </td>
+      <td class="clip">
+        {% if item.matter_id %}{{ matters.get(item.matter_id, '') }}
+        {% elif item.suggested_matter_id %}<span class="badge suggestion">{{ _('inbox.suggested') }}: {{ matters.get(item.suggested_matter_id, '') }}</span>
+        {% else %}<span class="muted">—</span>{% endif %}
+      </td>
+      <td>
+        <span class="badge status-{{ item.status.value }}">{{ _('status.' ~ item.status.value) }}</span>
+        {% if item.classification %}<span class="badge">{{ _('class.' ~ item.classification.value) }}</span>{% endif %}
+        {% if deadline_counts.get(item.id) %}<span class="badge deadline">{{ _('inbox.proposed_deadlines', n=deadline_counts[item.id]) }}</span>{% endif %}
+        {% if item.extracted.get('jurisdiction_conflict') %}<span class="badge warning">{{ _('inbox.conflict') }}</span>{% endif %}
+        {% if not item.processed_at and item.status.value != 'failed' and item.status.value != 'archived' %}<span class="badge muted">{{ _('inbox.pending') }}</span>{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<nav class="pager" aria-label="{{ _('inbox.pages') }}">
+  {% if offset > 0 %}
+  <a href="/inbox?tab={{ tab }}&offset={{ [offset - page_size, 0] | max }}" hx-get="/inbox?tab={{ tab }}&offset={{ [offset - page_size, 0] | max }}" hx-target="#inbox-list" hx-push-url="true">{{ _('inbox.newer') }}</a>
+  {% endif %}
+  {% if has_more %}
+  <a href="/inbox?tab={{ tab }}&offset={{ offset + page_size }}" hx-get="/inbox?tab={{ tab }}&offset={{ offset + page_size }}" hx-target="#inbox-list" hx-push-url="true">{{ _('inbox.older') }}</a>
+  {% endif %}
+</nav>
+{% else %}
+<p class="empty">{{ _('inbox.empty') }}</p>
+{% endif %}

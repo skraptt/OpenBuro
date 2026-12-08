@@ -53,6 +53,47 @@ change itself. An event stores who (`actor_kind`, `actor_user_id`), what (`actio
 - Audit details record *which* fields changed, not their values, so no personal data is
   written to a table that can never be erased. Exception: a moved deadline keeps both dates.
 
+## Web interface (M4)
+
+`core/web/`: HTML pages rendered on the server (Jinja2) with a little HTMX, mounted on the
+same FastAPI app. There is no Node.js, no build step and no external asset (HTMX 2.0.4 is
+vendored under `core/web/static/vendor/`, 0BSD).
+
+| Path | Page |
+|---|---|
+| `/setup`, `/login`, `/2fa`, `/enrol`, `/password` | first-run setup and the login steps |
+| `/inbox` | items by tab (open / new / classified / linked / failed / archive); HTMX swaps the list |
+| `/inbox/{id}` | text, files, pack findings, matter link and suggestion, proposals, actions |
+| `/inbox/{id}/files/{n}` | download of an attachment or the original `.eml` (audited) |
+
+**Security**
+- **Content-Security-Policy:** `'self'` only, no inline scripts or styles, no frames.
+  HTMX runs without eval, without inline styles and without script tags in swapped
+  content.
+- **Same-origin check:** every unsafe request whose `Origin` is another site, or
+  `null`, is refused. `Referrer-Policy: same-origin` makes browsers send the origin on
+  form posts.
+- **CSRF:** forms carry `csrf_token`, and HTMX sends `X-CSRF-Token`.
+- **Mail and files:** mail is always shown as plain text and auto-escaped. Downloads
+  are attachments with a `sandbox` CSP, never rendered in the page.
+- **Caching:** pages are `Cache-Control: no-store`.
+
+**Languages:** Türkçe, Deutsch and English (`core/web/locales/*.json`). The language
+comes, in this order, from the user's own choice, a cookie, the browser, then
+`OPENBURO_DEFAULT_LANGUAGE`. Dates are shown in the language's format and times in
+`OPENBURO_TIMEZONE`. Texts from jurisdiction packs (deadline steps and warnings) stay in
+the pack's language. `tests/test_web_i18n.py` fails if a key used in a template is
+missing in any language.
+
+**Tests**
+- `tests/test_web.py` (in process) covers the login steps, CSRF, cross-site posts,
+  headers, escaping, the inbox and the item actions.
+- `tests/test_web_browser.py` runs a real Chromium (Playwright) against a server
+  process: setup, two-factor enrolment, inbox, HTMX tabs, archive, logout. It fails on
+  any console error, CSP violations included.
+- Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to use an installed Chromium, and
+  `OPENBURO_SCREENSHOTS=<dir>` to keep screenshots.
+
 ## Login and permissions (M4)
 
 Everything except `GET /health` and the `/auth/*` endpoints needs a full login. A full

@@ -2,7 +2,9 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Request, status
-from fastapi.responses import JSONResponse
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, Response
 
 from core.api.deps import current_user
 from core.api.routers import auth, deadlines, inbound, matters, system, tasks, users
@@ -19,6 +21,7 @@ from core.errors import (
 )
 from core.packs.loader import discover
 from core.storage import FileStorage
+from core.web import setup as web
 
 _STATUS = {
     NotFoundError: status.HTTP_404_NOT_FOUND,
@@ -49,10 +52,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.login_limiter = SlidingWindowLimiter(settings.login_ip_limit, 600)
 
     @app.exception_handler(DomainError)
-    async def domain_error(_: Request, exc: DomainError) -> JSONResponse:
+    async def domain_error(request: Request, exc: DomainError) -> Response:
         code = _STATUS.get(type(exc), status.HTTP_400_BAD_REQUEST)
+        if web.is_web(request):
+            return web.error_page(request, settings, exc, code)
         return JSONResponse(status_code=code, content={"detail": str(exc)})
 
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError) -> Response:
+        if web.is_web(request):
+            return web.error_page(request, settings, exc, status.HTTP_422_UNPROCESSABLE_CONTENT)
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            content={"detail": jsonable_encoder(exc.errors())},
+        )
+
+    # The web interface (HTML pages, static files, security headers).
+    web.install(app)
     # Public: health check and the login flow. Everything else needs a full login.
     app.include_router(system.public)
     app.include_router(auth.router)

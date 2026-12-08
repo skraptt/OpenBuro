@@ -25,6 +25,8 @@ class User(IdMixin, TimestampMixin, Base):
     # Manages users and settings. A lawyer can be an admin too.
     is_admin: Mapped[bool] = mapped_column(default=False, server_default="false")
     is_active: Mapped[bool] = mapped_column(default=True)
+    # Interface language ("tr", "de", "en"); None: the browser's preference.
+    language: Mapped[str | None] = mapped_column(String(8))
 
     # --- Login ---
     password_hash: Mapped[str | None] = mapped_column(String(300))  # argon2; None: cannot log in

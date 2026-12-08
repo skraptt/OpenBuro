@@ -1,0 +1,18 @@
+{% extends "auth/_box.html" %}
+{% block title %}{{ _('enrol.title') }}{% endblock %}
+{% block heading %}{{ _('enrol.title') }}{% endblock %}
+{% block form %}
+<ol class="steps">
+  <li>{{ _('enrol.step_app') }}</li>
+  <li>{{ _('enrol.step_scan') }}
+    <div class="qr">{{ enrolment.qr_svg | safe }}</div>
+    <details><summary>{{ _('enrol.manual') }}</summary><code class="secret">{{ enrolment.secret }}</code></details>
+  </li>
+  <li>{{ _('enrol.step_code') }}</li>
+</ol>
+<form method="post" action="/enrol" class="stack">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <label>{{ _('2fa.code') }}<input name="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="8" required autocomplete="one-time-code"></label>
+  <button type="submit">{{ _('enrol.submit') }}</button>
+</form>
+{% endblock %}

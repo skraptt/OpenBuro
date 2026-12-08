@@ -249,6 +249,19 @@ def start_enrolment(
     return Enrolment(uri=uri, qr_svg=crypto.totp_qr_svg(uri), secret=secret)
 
 
+def current_enrolment(
+    session: Session, settings: Settings, auth: AuthSession, user: User
+) -> Enrolment:
+    """The enrolment in progress (same secret on a page reload), or a new one."""
+    secret = None if user.totp_enabled else _secret(settings, user)
+    if secret is None:
+        return start_enrolment(session, settings, auth, user)
+    if auth.stage is not SessionStage.ENROL:
+        raise ConflictError("two-factor login is already set up")
+    uri = crypto.totp_uri(secret, user.email or user.name)
+    return Enrolment(uri=uri, qr_svg=crypto.totp_qr_svg(uri), secret=secret)
+
+
 def confirm_enrolment(
     session: Session, settings: Settings, auth: AuthSession, user: User, code: str
 ) -> list[str]:
