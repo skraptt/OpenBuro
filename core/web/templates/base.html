@@ -38,7 +38,7 @@
         <button type="submit" class="small">{{ _('nav.change_language') }}</button>
       </form>
       {% if user and nav %}
-      <span class="who">{{ user.name }} · {{ _('role.' ~ user.role.value) }}{% if user.is_admin %} · {{ _('role.admin') }}{% endif %}</span>
+      <a class="who" href="/account/tokens" {% if nav == 'account' %}aria-current="page"{% endif %} title="{{ _('nav.account') }}">{{ user.name }} · {{ _('role.' ~ user.role.value) }}{% if user.is_admin %} · {{ _('role.admin') }}{% endif %}</a>
       <form method="post" action="/logout">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button type="submit" class="small">{{ _('nav.logout') }}</button>
