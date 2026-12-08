@@ -7,7 +7,7 @@ def test_create_and_read_matter(api: TestClient, as_lawyer: dict[str, str]) -> N
     matter = make_matter(api, as_lawyer)
     assert matter["status"] == "open"
     assert matter["file_numbers"] == {"esas": "2026/123"}
-    assert api.get(f"/matters/{matter['id']}").json()["title"] == matter["title"]
+    assert api.get(f"/matters/{matter['id']}", headers=as_lawyer).json()["title"] == matter["title"]
 
 
 def test_mutations_require_user(api: TestClient) -> None:
@@ -30,7 +30,7 @@ def test_patch_matter_and_audit_lists_fields_not_values(
     )
     assert resp.status_code == 200
     assert resp.json()["status"] == "closed"
-    events = api.get("/audit", params={"entity_id": matter["id"]}).json()
+    events = api.get("/audit", params={"entity_id": matter["id"]}, headers=as_lawyer).json()
     update = next(e for e in events if e["action"] == "matter.update")
     assert update["detail"] == {"fields": ["notes", "status"]}
     assert "gizli not" not in str(events)
@@ -52,7 +52,7 @@ def test_list_matters_by_client(api: TestClient, as_lawyer: dict[str, str]) -> N
     client = make_client(api, as_lawyer)
     make_matter(api, as_lawyer, client_id=client["id"])
     make_matter(api, as_lawyer)
-    listed = api.get("/matters", params={"client_id": client["id"]}).json()
+    listed = api.get("/matters", params={"client_id": client["id"]}, headers=as_lawyer).json()
     assert [m["client_id"] for m in listed] == [client["id"]]
 
 
@@ -61,8 +61,10 @@ def test_client_search_treats_wildcards_literally(
 ) -> None:
     make_client(api, as_lawyer, name="Yüzde %100 A.Ş.", kind="organization")
     make_client(api, as_lawyer, name="Başka Şirket", kind="organization")
-    assert [c["name"] for c in api.get("/clients", params={"q": "%"}).json()] == ["Yüzde %100 A.Ş."]
+    assert [
+        c["name"] for c in api.get("/clients", params={"q": "%"}, headers=as_lawyer).json()
+    ] == ["Yüzde %100 A.Ş."]
 
 
-def test_pagination_bounds(api: TestClient) -> None:
-    assert api.get("/clients", params={"limit": 500}).status_code == 422
+def test_pagination_bounds(api: TestClient, as_lawyer: dict[str, str]) -> None:
+    assert api.get("/clients", params={"limit": 500}, headers=as_lawyer).status_code == 422

@@ -1,20 +1,22 @@
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import text
 
-from core.api.deps import PacksDep, PageDep, SessionDep
+from core.api.deps import CurrentUser, PacksDep, PageDep, SessionDep
 from core.audit import service as audit_service
 from core.audit.models import AuditEvent
 from core.audit.schemas import AuditEventRead
 from core.errors import NotFoundError
 from core.packs.interface import DeadlineRule, Holiday
+from core.users.models import UserRole
 
+public = APIRouter(tags=["system"])
 router = APIRouter(tags=["system"])
 
 
-@router.get("/health")
+@public.get("/health")
 def health(session: SessionDep) -> dict[str, str]:
     session.execute(text("SELECT 1"))
     return {"status": "ok"}
@@ -52,9 +54,12 @@ def list_holidays(
 def list_audit_events(
     session: SessionDep,
     page: PageDep,
+    user: CurrentUser,
     entity_type: str | None = None,
     entity_id: uuid.UUID | None = None,
 ) -> list[AuditEvent]:
+    if not (user.is_admin or user.role is UserRole.LAWYER):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "only lawyers and admins see the audit log")
     return audit_service.list_events(
         session,
         entity_type=entity_type,

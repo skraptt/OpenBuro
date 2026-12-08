@@ -1,10 +1,14 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request, status
+from fastapi import Depends, FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from core.api.routers import deadlines, inbound, matters, system, tasks, users
+from core.api.deps import current_user
+from core.api.routers import auth, deadlines, inbound, matters, system, tasks, users
+from core.auth.crypto import SecretBox
+from core.auth.ratelimit import SlidingWindowLimiter
+from core.auth.service import AuthError, LockedError, PasswordPolicyError
 from core.config import Settings, get_settings
 from core.errors import (
     ConflictError,
@@ -21,6 +25,9 @@ _STATUS = {
     ConflictError: status.HTTP_409_CONFLICT,
     ForbiddenError: status.HTTP_403_FORBIDDEN,
     UnsupportedMediaError: status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+    AuthError: status.HTTP_401_UNAUTHORIZED,
+    LockedError: status.HTTP_429_TOO_MANY_REQUESTS,
+    PasswordPolicyError: status.HTTP_422_UNPROCESSABLE_CONTENT,
 }
 
 
@@ -32,15 +39,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # A broken pack stops startup: better than silently missing deadline rules.
         app.state.packs = discover(settings.packs_dir, settings.enabled_pack_ids())
         app.state.storage = FileStorage(settings.storage_dir)
+        # No login without a secret key: refuse to start rather than store TOTP secrets
+        # in a form anyone with the database could read.
+        SecretBox(settings.secret_key.get_secret_value())
         yield
 
     app = FastAPI(title="OpenBüro", version="0.1.0", lifespan=lifespan)
+    app.state.settings = settings
+    app.state.login_limiter = SlidingWindowLimiter(settings.login_ip_limit, 600)
 
     @app.exception_handler(DomainError)
     async def domain_error(_: Request, exc: DomainError) -> JSONResponse:
         code = _STATUS.get(type(exc), status.HTTP_400_BAD_REQUEST)
         return JSONResponse(status_code=code, content={"detail": str(exc)})
 
+    # Public: health check and the login flow. Everything else needs a full login.
+    app.include_router(system.public)
+    app.include_router(auth.router)
+    logged_in = [Depends(current_user)]
     for router in (
         system.router,
         users.router,
@@ -50,7 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         tasks.router,
         deadlines.router,
     ):
-        app.include_router(router)
+        app.include_router(router, dependencies=logged_in)
     return app
 
 

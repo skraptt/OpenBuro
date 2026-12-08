@@ -131,10 +131,15 @@ def test_compute_passes_region_and_verification(
     assert override.steps == ["region=BE exempt=False"]
 
 
-def test_turkish_rules_are_not_yet_verified(api: TestClient) -> None:
+def test_turkish_rules_are_not_yet_verified(api: TestClient, as_lawyer: dict[str, str]) -> None:
     body = {"pack_id": "tr", "rule_id": "hmk.istinaf", "trigger_date": "2026-12-07"}
-    assert api.post("/deadlines/compute", json=body).json()["rule_verified"] is False
-    rule = next(r for r in api.get("/packs/tr/rules").json() if r["id"] == "hmk.istinaf")
+    assert (
+        api.post("/deadlines/compute", json=body, headers=as_lawyer).json()["rule_verified"]
+        is False
+    )
+    rule = next(
+        r for r in api.get("/packs/tr/rules", headers=as_lawyer).json() if r["id"] == "hmk.istinaf"
+    )
     assert rule["source_url"].startswith("https://www.mevzuat.gov.tr/")
     assert rule["examples"] and rule["verified_by"] is None
 

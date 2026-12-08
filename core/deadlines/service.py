@@ -4,6 +4,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from core.audit.models import ActorKind
 from core.audit.service import Actor, record
 from core.deadlines.models import Deadline
 from core.deadlines.schemas import (
@@ -12,15 +13,27 @@ from core.deadlines.schemas import (
     DeadlineFromRule,
     DeadlineUpdate,
 )
-from core.errors import ConflictError, NotFoundError
+from core.errors import ConflictError, ForbiddenError, NotFoundError
 from core.inbound.service import get_item
 from core.matters.service import get_matter
 from core.packs.interface import DeadlineComputation, DeadlineContext, JurisdictionPack
 from core.packs.loader import LoadedPack
 from core.proposals import ProposalAction, ProposalStatus, decide, initial_state
 from core.schemas import changed_fields
+from core.users.models import UserRole
 
 FINAL_STATES = (ProposalStatus.REJECTED, ProposalStatus.DONE)
+
+
+def _staff_only_proposes(actor: Actor, propose: bool) -> bool:
+    """Only lawyers decide on deadlines: whatever staff enter starts as a proposal."""
+    return propose or (actor.kind is ActorKind.USER and actor.role != UserRole.LAWYER.value)
+
+
+def _require_lawyer(actor: Actor, what: str) -> None:
+    # Defence in depth: the API checks the role too (LawyerDep).
+    if actor.kind is not ActorKind.USER or actor.role != UserRole.LAWYER.value:
+        raise ForbiddenError(f"only a lawyer can {what} a deadline")
 
 
 def get_deadline(session: Session, deadline_id: uuid.UUID) -> Deadline:
@@ -58,7 +71,7 @@ def create_deadline(session: Session, data: DeadlineCreate, actor: Actor) -> Dea
     if data.inbound_item_id is not None:
         get_item(session, data.inbound_item_id)
     deadline = Deadline(**data.model_dump(exclude={"propose"}))
-    initial_state(deadline, actor, propose=data.propose)
+    initial_state(deadline, actor, propose=_staff_only_proposes(actor, data.propose))
     session.add(deadline)
     session.flush()
     record(
@@ -81,6 +94,7 @@ def create_deadline(session: Session, data: DeadlineCreate, actor: Actor) -> Dea
 def update_deadline(
     session: Session, deadline_id: uuid.UUID, data: DeadlineUpdate, actor: Actor
 ) -> Deadline:
+    _require_lawyer(actor, "change")
     deadline = get_deadline(session, deadline_id)
     if deadline.status in FINAL_STATES:
         raise ConflictError(f"a {deadline.status.value} deadline can no longer be edited")
@@ -104,6 +118,7 @@ def update_deadline(
 def act_on_deadline(
     session: Session, deadline_id: uuid.UUID, action: ProposalAction, actor: Actor
 ) -> Deadline:
+    _require_lawyer(actor, action.value)
     deadline = get_deadline(session, deadline_id)
     decide(session, deadline, "deadline", deadline.id, action, actor)
     return deadline
@@ -180,7 +195,7 @@ def add_computed(
         matter_id=matter_id,
         inbound_item_id=inbound_item_id,
     )
-    initial_state(deadline, actor, propose=propose)
+    initial_state(deadline, actor, propose=_staff_only_proposes(actor, propose))
     session.add(deadline)
     session.flush()
     record(
