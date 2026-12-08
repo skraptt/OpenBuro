@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% set nav = 'approvals' %}
+{% block title %}{{ d.title }}{% endblock %}
+{% block content %}
+<p><a href="/approvals">← {{ _('approvals.back') }}</a></p>
+{% if done %}<p class="alert success" role="status">{{ _('done.' ~ done) }}</p>{% endif %}
+<h1>{{ d.title }}</h1>
+
+<div class="columns">
+<div class="col-main">
+  <section class="card">
+    <p class="due">{{ _('deadline.last_day') }}: <strong>{{ fmt.date(d.due_date, weekday=True) }}</strong>
+      {% if d.status.value in ('proposed', 'approved') and d.due_date < today %}<span class="badge deadline">{{ _('deadline.overdue') }}</span>{% endif %}</p>
+    <dl class="meta">
+      <dt>{{ _('inbox.col.status') }}</dt><dd><span class="badge status-{{ d.status.value }}">{{ _('proposal.' ~ d.status.value) }}</span></dd>
+      {% if d.trigger_date %}<dt>{{ _('deadline.trigger') }}</dt><dd>{{ fmt.date(d.trigger_date, weekday=True) }}{% if estimated %} <span class="badge warning">{{ _('deadline.estimated') }}</span>{% endif %}</dd>{% endif %}
+      {% if computed %}
+      <dt>{{ _('deadline.rule') }}</dt><dd>{{ d.computation.get('rule_title', d.rule_id) }} · {{ d.computation.get('legal_basis', '') }} <span class="muted">({{ d.pack_id | upper }})</span></dd>
+      <dt>{{ _('deadline.rule_check') }}</dt><dd>{% if d.computation.get('rule_verified') %}{{ _('deadline.rule_verified') }}{% else %}<span class="badge warning">{{ _('deadline.rule_unverified') }}</span>{% endif %}</dd>
+      <dt>{{ _('deadline.recess') }}</dt><dd>{{ _('deadline.recess_exempt') if context.court_recess_exempt else _('deadline.recess_applies') }}</dd>
+      {% endif %}
+      {% if matter %}<dt>{{ _('inbox.col.matter') }}</dt><dd>{{ matter.title }}</dd>{% endif %}
+      {% if item %}<dt>{{ _('deadline.source') }}</dt><dd><a href="/inbox/{{ item.id }}">{{ item.subject or _('inbox.no_subject') }}</a></dd>{% endif %}
+      {% if d.decided_at %}<dt>{{ _('deadline.decided') }}</dt><dd>{{ fmt.datetime(d.decided_at) }}</dd>{% endif %}
+    </dl>
+    {% if d.description %}<p>{{ d.description }}</p>{% endif %}
+  </section>
+
+  {% if d.computation.get('warnings') %}
+  <section class="card">
+    <h2>{{ _('deadline.warnings') }}</h2>
+    <ul class="warnings">
+      {% for w in d.computation['warnings'] %}<li class="alert warning">{{ w }}</li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if d.computation.get('steps') %}
+  <section class="card">
+    <h2>{{ _('deadline.steps') }}</h2>
+    <ol class="steps">{% for s in d.computation['steps'] %}<li>{{ s }}</li>{% endfor %}</ol>
+    <p class="hint">{{ _('deadline.steps_hint') }}</p>
+  </section>
+  {% endif %}
+
+  {% set before = d.computation.get('recomputed_from') %}
+  {% if before %}
+  <p class="hint">{{ _('deadline.recomputed_from', trigger=fmt.date(before.get('trigger_date')) or '—', due=fmt.date(before.get('due_date'))) }}</p>
+  {% endif %}
+</div>
+
+<aside class="col-side">
+  <section class="card">
+    <h2>{{ _('deadline.decision') }}</h2>
+    {% if not is_lawyer %}
+      <p class="hint">{{ _('approvals.lawyers_only') }}</p>
+    {% elif d.status.value in ('proposed', 'approved') %}
+      {% if computed %}
+      <form method="post" action="/approvals/deadline/{{ d.id }}/recompute" class="stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label>{{ _('deadline.real_trigger') }}
+          <input type="date" name="trigger_date" required value="{{ d.trigger_date.isoformat() if d.trigger_date else '' }}">
+        </label>
+        <label class="inline"><input type="checkbox" name="court_recess_exempt" value="true" {% if context.court_recess_exempt %}checked{% endif %}> {{ _('deadline.recess_exempt') }}</label>
+        <button type="submit" class="{{ '' if estimated else 'secondary ' }}small">{{ _('deadline.confirm_trigger') if estimated else _('deadline.recompute') }}</button>
+        <p class="hint">{{ _('deadline.recompute_hint') }}</p>
+      </form>
+      {% endif %}
+      {% if d.status.value == 'proposed' %}
+        {% if estimated %}
+        <p class="alert warning">{{ _('deadline.confirm_first') }}</p>
+        {% else %}
+        <div class="row">
+          <form method="post" action="/approvals/deadline/{{ d.id }}/approve">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit">{{ _('deadline.approve', date=fmt.date(d.due_date)) }}</button>
+          </form>
+        </div>
+        {% endif %}
+        <form method="post" action="/approvals/deadline/{{ d.id }}/reject">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="secondary small">{{ _('reject') }}</button>
+        </form>
+      {% else %}
+        <form method="post" action="/approvals/deadline/{{ d.id }}/complete">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="secondary small">{{ _('deadline.complete') }}</button>
+        </form>
+      {% endif %}
+    {% else %}
+      <p class="muted">{{ _('deadline.closed') }}</p>
+    {% endif %}
+  </section>
+</aside>
+</div>
+{% endblock %}

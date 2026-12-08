@@ -11,6 +11,7 @@ from core.deadlines.schemas import (
     DeadlineCreate,
     DeadlineFromRule,
     DeadlineRead,
+    DeadlineRecompute,
     DeadlineUpdate,
 )
 from core.packs.interface import DeadlineComputation
@@ -75,6 +76,19 @@ def update_deadline(
     return service.update_deadline(session, deadline_id, data, actor)
 
 
+@router.post("/{deadline_id}/recompute", response_model=DeadlineRead)
+def recompute_deadline(
+    deadline_id: uuid.UUID,
+    data: DeadlineRecompute,
+    session: SessionDep,
+    packs: PacksDep,
+    actor: ActorDep,
+    _: LawyerDep,
+) -> Deadline:
+    """Compute again from the real trigger date; confirms an estimated one. Lawyers only."""
+    return service.recompute_deadline(session, packs, deadline_id, data, actor)
+
+
 @router.post("/{deadline_id}/{action}", response_model=DeadlineRead)
 def act_on_deadline(
     deadline_id: uuid.UUID,
@@ -83,5 +97,9 @@ def act_on_deadline(
     actor: ActorDep,
     _: LawyerDep,
 ) -> Deadline:
-    """approve / reject a proposed deadline, or complete an approved one. Lawyers only."""
+    """approve / reject a proposed deadline, or complete an approved one. Lawyers only.
+
+    A deadline whose trigger date is an estimate cannot be approved until it has been
+    recomputed (confirmed) with the real date.
+    """
     return service.act_on_deadline(session, deadline_id, action, actor)

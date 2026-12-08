@@ -117,14 +117,15 @@
     <h2>{{ _('item.proposals') }}</h2>
     <ul class="plain">
       {% for d in deadlines %}
-      <li><span class="badge deadline">{{ _('proposal.' ~ d.status.value) }}</span> {{ d.title }} — <strong>{{ fmt.date(d.due_date, weekday=True) }}</strong>
+      <li><span class="badge deadline">{{ _('proposal.' ~ d.status.value) }}</span> <a href="/approvals/deadline/{{ d.id }}">{{ d.title }}</a> — <strong>{{ fmt.date(d.due_date, weekday=True) }}</strong>
         {% if d.computation.get('trigger_estimated') %}<div class="muted">{{ _('item.estimated_service') }}</div>{% endif %}</li>
       {% endfor %}
       {% for t in tasks %}
-      <li><span class="badge">{{ _('proposal.' ~ t.status.value) }}</span> {{ t.title }}</li>
+      <li><span class="badge">{{ _('proposal.' ~ t.status.value) }}</span> {{ t.title }}
+        {% set back = '/inbox/' ~ item.id %}
+        {% include "approvals/_task_actions.html" %}</li>
       {% endfor %}
     </ul>
-    <p class="hint">{{ _('item.approvals_soon') }}</p>
   </section>
   {% endif %}
 

@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% set nav = 'calendar' %}
+{% block title %}{{ _('calendar.title') }}{% endblock %}
+{% block content %}
+<h1>{{ _('calendar.title') }}</h1>
+
+{% if upcoming %}
+<section class="card">
+  <h2>{{ _('calendar.upcoming', n=upcoming_days) }}</h2>
+  <ul class="plain">
+    {% for d in upcoming %}
+    <li>
+      <strong class="nowrap">{{ fmt.date(d.due_date, weekday=True) }}</strong>
+      {% if d.due_date < today %}<span class="badge deadline">{{ _('deadline.overdue') }}</span>{% elif d.due_date == today %}<span class="badge deadline">{{ _('calendar.today') }}</span>{% endif %}
+      {% if d.status.value == 'proposed' %}<span class="badge warning">{{ _('proposal.proposed') }}</span>{% endif %}
+      <a href="/approvals/deadline/{{ d.id }}">{{ d.title }}</a>
+      {% if d.matter_id %}<span class="muted"> · {{ matters.get(d.matter_id, '') }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<nav class="month-nav" aria-label="{{ _('calendar.months') }}">
+  <a href="/calendar?month={{ prev_month }}">← {{ _('calendar.prev') }}</a>
+  <h2>{{ fmt.month(first) }}</h2>
+  <a href="/calendar?month={{ next_month }}">{{ _('calendar.next') }} →</a>
+  {% if first.strftime('%Y-%m') != this_month %}<a href="/calendar">{{ _('calendar.this_month') }}</a>{% endif %}
+</nav>
+
+<table class="month" aria-label="{{ fmt.month(first) }}">
+  <thead><tr>{% for i in weekdays %}<th scope="col">{{ fmt.weekday(i) }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for week in weeks %}
+    <tr>
+    {% for day in week %}
+      <td class="{{ 'out' if not day.in_month }}{{ ' recess' if day.recess }}{{ ' holiday' if day.holidays }}{{ ' today' if day.date == today }}"{% if day.recess %} title="{{ day.recess | join(', ') }}"{% endif %}>
+        <div class="daynum">{{ day.date.day }}</div>
+        {% for name, kind in day.holidays %}<div class="hol {{ kind }}">{{ name }}</div>{% endfor %}
+        {% for d in day.deadlines %}
+        <a class="dl {{ d.status.value }}" href="/approvals/deadline/{{ d.id }}">{% if d.status.value == 'proposed' %}? {% endif %}{{ d.title }}</a>
+        {% endfor %}
+      </td>
+    {% endfor %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<div class="legend">
+  <span><span class="swatch dl approved"></span> {{ _('proposal.approved') }}</span>
+  <span><span class="swatch dl proposed"></span> {{ _('proposal.proposed') }}</span>
+  <span><span class="swatch dl done"></span> {{ _('proposal.done') }}</span>
+  <span><span class="swatch holiday"></span> {{ _('calendar.holiday') }}</span>
+  {% if recess_names %}<span><span class="swatch recess"></span> {{ recess_names | join(', ') }}</span>{% endif %}
+</div>
+
+<section class="agenda card">
+  <h2>{{ _('calendar.agenda') }}</h2>
+  {% if agenda %}
+  <dl>
+    {% for day in agenda %}
+    <dt>{{ fmt.date(day.date, weekday=True) }}</dt>
+    <dd>
+      {% for name, kind in day.holidays %}<div class="hol {{ kind }}">{{ name }}</div>{% endfor %}
+      {% for d in day.deadlines %}<div><span class="badge status-{{ d.status.value }}">{{ _('proposal.' ~ d.status.value) }}</span> <a href="/approvals/deadline/{{ d.id }}">{{ d.title }}</a>{% if d.matter_id %}<span class="muted"> · {{ matters.get(d.matter_id, '') }}</span>{% endif %}</div>{% endfor %}
+    </dd>
+    {% endfor %}
+  </dl>
+  {% else %}
+  <p class="empty">{{ _('calendar.nothing') }}</p>
+  {% endif %}
+</section>
+{% endblock %}

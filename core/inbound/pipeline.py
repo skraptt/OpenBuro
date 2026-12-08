@@ -262,6 +262,7 @@ def _propose_deadlines(
                 inbound_item_id=item.id,
                 propose=True,
                 service_estimate=estimate.explanation,
+                context=context,
             )
     return record_
 

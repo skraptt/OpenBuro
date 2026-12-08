@@ -17,6 +17,9 @@
     {% if user and nav %}
     <nav aria-label="{{ _('nav.label') }}">
       <a href="/inbox" {% if nav == 'inbox' %}aria-current="page"{% endif %}>{{ _('nav.inbox') }}</a>
+      {% set pending = pending_count() %}
+      <a href="/approvals" {% if nav == 'approvals' %}aria-current="page"{% endif %}>{{ _('nav.approvals') }}{% if pending %} <span class="pill" aria-label="{{ _('nav.pending', n=pending) }}">{{ pending }}</span>{% endif %}</a>
+      <a href="/calendar" {% if nav == 'calendar' %}aria-current="page"{% endif %}>{{ _('nav.calendar') }}</a>
     </nav>
     {% endif %}
     <div class="topbar-end">

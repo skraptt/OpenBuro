@@ -65,6 +65,9 @@ vendored under `core/web/static/vendor/`, 0BSD).
 | `/inbox` | items by tab (open / new / classified / linked / failed / archive); HTMX swaps the list |
 | `/inbox/{id}` | text, files, pack findings, matter link and suggestion, proposals, actions |
 | `/inbox/{id}/files/{n}` | download of an attachment or the original `.eml` (audited) |
+| `/approvals` | proposed deadlines (earliest first) and tasks; tasks are approved or rejected in place |
+| `/approvals/deadline/{id}` | due date, steps and warnings. Lawyers can recompute from the real service date, then approve, reject or mark done. |
+| `/calendar?month=YYYY-MM` | month grid with deadlines, public holidays and the court recess, plus a list of overdue deadlines and those due in the next 14 days. On a phone, a list replaces the grid. |
 
 **Security**
 - **Content-Security-Policy:** `'self'` only, no inline scripts or styles, no frames.
@@ -264,6 +267,7 @@ check how the date was reached.
 | `GET /packs/{id}/holidays?year=` | public holidays, half days, court recess |
 | `POST /deadlines/compute` | preview a computation; nothing is stored |
 | `POST /deadlines/from-rule` | compute and store; approved if a lawyer creates it directly, `proposed` with `propose: true` |
+| `POST /deadlines/{id}/recompute` | compute a stored deadline again from the real trigger date (lawyers only); the status does not change |
 
 `Matter.court_recess_exempt` marks matters that are not subject to the court recess
 (TR: HMK m. 103 matters, detained defendants). The flag is passed to the pack as
@@ -279,6 +283,16 @@ starts (`ClassificationHints.suggested_rule_ids`) and estimate the date of servi
 Reprocessing does not duplicate proposals. Spam gets none. When the date of service is
 unknown (e.g. an upload) only the rule suggestion is recorded in `extracted`, and the
 lawyer computes the deadline with the real date.
+
+**Confirming the service date.** A deadline with `trigger_estimated` cannot be approved:
+`approve` answers 409. A lawyer first recomputes it with the date on the proof of
+service, or with the same date if the estimate was right. Recomputing:
+- clears the estimate and keeps the computation context, e.g. the court-recess choice;
+- stores the previous dates in `computation.recomputed_from`;
+- writes `deadline.recompute` to the audit log, with both trigger dates and both due
+  dates.
+
+The deadline stays `proposed`, so the lawyer approves the new date with it in view.
 
 ### Türkiye (packs/tr)
 

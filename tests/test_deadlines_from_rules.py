@@ -178,3 +178,107 @@ def test_create_from_rule(api: TestClient, as_lawyer: dict[str, str]) -> None:
     )
     assert moved.json()["due_date"] == "2026-09-04"
     assert api.post("/deadlines/from-rule", json=body).status_code == 401
+
+
+# --- Recompute from the real service date (M4) ---------------------------------------------
+
+
+def _estimated(db: Session, storage: FileStorage, packs: dict[str, LoadedPack]) -> Deadline:
+    add_matter(db, file_numbers={"esas": "2026/123"})
+    item = receive(db, storage, "tebligat.eml")
+    process_item(db, item, PipelineContext(packs=packs))
+    [deadline] = _deadlines(db, item.id)
+    return deadline
+
+
+def test_estimated_deadline_cannot_be_approved_until_confirmed(
+    db: Session,
+    storage: FileStorage,
+    packs: dict[str, LoadedPack],
+    api: TestClient,
+    as_lawyer: dict[str, str],
+) -> None:
+    deadline = _estimated(db, storage, packs)
+    url = f"/deadlines/{deadline.id}"
+    resp = api.post(f"{url}/approve", headers=as_lawyer)
+    assert resp.status_code == 409 and "estimate" in resp.json()["detail"]
+
+    # The real service date (from the e-Tebligat record) was a day later than guessed.
+    resp = api.post(f"{url}/recompute", json={"trigger_date": "2026-12-08"}, headers=as_lawyer)
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["trigger_date"] == "2026-12-08" and data["due_date"] == "2026-12-22"
+    assert data["status"] == "proposed"  # still waiting for the decision, new date in view
+    assert "trigger_estimated" not in data["computation"]
+    assert not any("TAHMİNİDİR" in w for w in data["computation"]["warnings"])
+    assert data["computation"]["recomputed_from"] == {
+        "trigger_date": "2026-12-07",
+        "due_date": "2026-12-21",
+        "trigger_estimated": True,
+    }
+    [event] = db.scalars(
+        select(AuditEvent).where(
+            AuditEvent.entity_id == deadline.id, AuditEvent.action == "deadline.recompute"
+        )
+    )
+    assert event.detail["due_date"] == {"from": "2026-12-21", "to": "2026-12-22"}
+    assert event.detail["confirmed_estimate"] is True
+
+    assert api.post(f"{url}/approve", headers=as_lawyer).json()["status"] == "approved"
+
+
+def test_recompute_with_the_same_date_confirms_the_estimate(
+    db: Session,
+    storage: FileStorage,
+    packs: dict[str, LoadedPack],
+    api: TestClient,
+    as_lawyer: dict[str, str],
+) -> None:
+    deadline = _estimated(db, storage, packs)
+    url = f"/deadlines/{deadline.id}"
+    data = api.post(
+        f"{url}/recompute", json={"trigger_date": "2026-12-07"}, headers=as_lawyer
+    ).json()
+    assert data["due_date"] == "2026-12-21" and "trigger_estimated" not in data["computation"]
+    assert api.post(f"{url}/approve", headers=as_lawyer).status_code == 200
+
+
+def test_recompute_keeps_the_court_recess_choice(
+    api: TestClient, as_lawyer: dict[str, str]
+) -> None:
+    body = {
+        "pack_id": "tr",
+        "rule_id": "hmk.istinaf",
+        "trigger_date": "2026-07-03",
+        "court_recess_exempt": True,
+        "propose": True,
+    }
+    created = api.post("/deadlines/from-rule", json=body, headers=as_lawyer).json()
+    assert created["due_date"] == "2026-07-17"
+    url = f"/deadlines/{created['id']}/recompute"
+    again = api.post(url, json={"trigger_date": "2026-07-10"}, headers=as_lawyer).json()
+    assert again["due_date"] == "2026-07-24"  # still exempt from the recess
+    lifted = api.post(
+        url, json={"trigger_date": "2026-07-10", "court_recess_exempt": False}, headers=as_lawyer
+    ).json()
+    assert lifted["due_date"] == "2026-09-07"
+
+
+def test_recompute_rules(
+    api: TestClient, as_lawyer: dict[str, str], as_staff: dict[str, str]
+) -> None:
+    body = {"pack_id": "tr", "rule_id": "hmk.istinaf", "trigger_date": "2026-03-02"}
+    computed = api.post("/deadlines/from-rule", json=body | {"propose": True}, headers=as_lawyer)
+    url = f"/deadlines/{computed.json()['id']}/recompute"
+    new = {"trigger_date": "2026-03-03"}
+    assert api.post(url, json=new, headers=as_staff).status_code == 403
+
+    by_hand = api.post(
+        "/deadlines", json={"title": "Elle", "due_date": "2026-03-20"}, headers=as_lawyer
+    ).json()
+    resp = api.post(f"/deadlines/{by_hand['id']}/recompute", json=new, headers=as_lawyer)
+    assert resp.status_code == 409 and "by hand" in resp.json()["detail"]
+
+    deadline_id = computed.json()["id"]
+    api.post(f"/deadlines/{deadline_id}/reject", headers=as_lawyer)
+    assert api.post(url, json=new, headers=as_lawyer).status_code == 409

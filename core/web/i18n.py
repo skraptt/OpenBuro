@@ -16,11 +16,56 @@ from zoneinfo import ZoneInfo
 LOCALES_DIR = Path(__file__).parent / "locales"
 LANGUAGES: dict[str, str] = {"tr": "Türkçe", "de": "Deutsch", "en": "English"}
 FALLBACK = "en"
+Date = date  # inside Formatter the name "date" is the method below
 
 MONTHS = {
     "tr": ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"],
     "de": ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"],
     "en": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+}
+MONTH_NAMES = {
+    "tr": [
+        "Ocak",
+        "Şubat",
+        "Mart",
+        "Nisan",
+        "Mayıs",
+        "Haziran",
+        "Temmuz",
+        "Ağustos",
+        "Eylül",
+        "Ekim",
+        "Kasım",
+        "Aralık",
+    ],
+    "de": [
+        "Januar",
+        "Februar",
+        "März",
+        "April",
+        "Mai",
+        "Juni",
+        "Juli",
+        "August",
+        "September",
+        "Oktober",
+        "November",
+        "Dezember",
+    ],
+    "en": [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ],
 }
 WEEKDAYS = {
     "tr": ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"],
@@ -65,9 +110,12 @@ class Formatter:
         self.lang = lang
         self.tz = ZoneInfo(tz)
 
-    def date(self, value: date | None, *, weekday: bool = False) -> str:
-        if value is None:
+    def date(self, value: date | str | None, *, weekday: bool = False) -> str:
+        """A date; also accepts an ISO string (as stored in JSON columns)."""
+        if not value:
             return ""
+        if isinstance(value, str):
+            value = date.fromisoformat(value)
         if isinstance(value, datetime):
             value = value.astimezone(self.tz).date()
         if self.lang == "en":
@@ -77,6 +125,13 @@ class Formatter:
         if weekday:
             text = f"{WEEKDAYS[self.lang][value.weekday()]} {text}"
         return text
+
+    def month(self, value: "Date") -> str:
+        return f"{MONTH_NAMES[self.lang][value.month - 1]} {value.year}"
+
+    def weekday(self, index: int) -> str:
+        """Short name of a weekday, 0 = Monday."""
+        return WEEKDAYS[self.lang][index]
 
     def datetime(self, value: datetime | None) -> str:
         if value is None:

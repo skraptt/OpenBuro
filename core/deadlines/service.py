@@ -11,6 +11,7 @@ from core.deadlines.schemas import (
     DeadlineCompute,
     DeadlineCreate,
     DeadlineFromRule,
+    DeadlineRecompute,
     DeadlineUpdate,
 )
 from core.errors import ConflictError, ForbiddenError, NotFoundError
@@ -115,11 +116,22 @@ def update_deadline(
     return deadline
 
 
+def trigger_is_estimate(deadline: Deadline) -> bool:
+    """The trigger date was guessed (e.g. from when an e-mail arrived) and not yet confirmed."""
+    return bool(deadline.computation.get("trigger_estimated"))
+
+
 def act_on_deadline(
     session: Session, deadline_id: uuid.UUID, action: ProposalAction, actor: Actor
 ) -> Deadline:
     _require_lawyer(actor, action.value)
     deadline = get_deadline(session, deadline_id)
+    if action is ProposalAction.APPROVE and trigger_is_estimate(deadline):
+        # A guessed service date must not become an approved deadline unnoticed.
+        raise ConflictError(
+            "the trigger date is an estimate: recompute the deadline with the real date"
+            " (or the same date, to confirm it) before approving"
+        )
     decide(session, deadline, "deadline", deadline.id, action, actor)
     return deadline
 
@@ -138,15 +150,22 @@ def compute(
     session: Session, packs: dict[str, LoadedPack], data: DeadlineCompute
 ) -> DeadlineComputation:
     """Preview a deadline from a pack rule. Nothing is stored."""
+    return compute_with(
+        _pack(packs, data.pack_id),
+        data.pack_id,
+        data.rule_id,
+        data.trigger_date,
+        _context_for(session, data),
+    )
+
+
+def _context_for(session: Session, data: DeadlineCompute) -> DeadlineContext:
     matter = get_matter(session, data.matter_id) if data.matter_id else None
-    context = DeadlineContext(
+    return DeadlineContext(
         court_recess_exempt=data.court_recess_exempt
         if data.court_recess_exempt is not None
         else bool(matter and matter.court_recess_exempt),
         region=data.region if data.region is not None else (matter.region if matter else None),
-    )
-    return compute_with(
-        _pack(packs, data.pack_id), data.pack_id, data.rule_id, data.trigger_date, context
     )
 
 
@@ -167,6 +186,77 @@ def compute_with(
     return computation
 
 
+def computed_context(session: Session, deadline: Deadline) -> DeadlineContext:
+    """The facts a stored deadline was computed with (as saved, else the matter's)."""
+    saved = deadline.computation.get("context") or {}
+    matter = get_matter(session, deadline.matter_id) if deadline.matter_id else None
+    return DeadlineContext(
+        court_recess_exempt=saved.get(
+            "court_recess_exempt", bool(matter and matter.court_recess_exempt)
+        ),
+        region=saved.get("region", matter.region if matter else None),
+    )
+
+
+def recompute_deadline(
+    session: Session,
+    packs: dict[str, LoadedPack],
+    deadline_id: uuid.UUID,
+    data: DeadlineRecompute,
+    actor: Actor,
+) -> Deadline:
+    """Compute a stored deadline again, e.g. from the real service date. Lawyers only.
+
+    This also confirms a guessed trigger date. The status does not change: a proposal
+    stays a proposal and still has to be approved, with the new date in view.
+    """
+    _require_lawyer(actor, "recompute")
+    deadline = get_deadline(session, deadline_id)
+    if deadline.status in FINAL_STATES:
+        raise ConflictError(f"a {deadline.status.value} deadline can no longer be recomputed")
+    if not deadline.pack_id or not deadline.rule_id:
+        raise ConflictError("this deadline was entered by hand: change its due date instead")
+    context = computed_context(session, deadline)
+    if data.court_recess_exempt is not None:
+        context.court_recess_exempt = data.court_recess_exempt
+    if data.region is not None:
+        context.region = data.region or None
+    computation = compute_with(
+        _pack(packs, deadline.pack_id),
+        deadline.pack_id,
+        deadline.rule_id,
+        data.trigger_date,
+        context,
+    )
+    before = {
+        "trigger_date": deadline.trigger_date.isoformat() if deadline.trigger_date else None,
+        "due_date": deadline.due_date.isoformat(),
+        "trigger_estimated": trigger_is_estimate(deadline),
+    }
+    stored = computation.model_dump(mode="json")
+    stored["context"] = context.model_dump(mode="json")
+    stored["recomputed_from"] = before
+    deadline.computation = stored
+    deadline.trigger_date = computation.trigger_date
+    deadline.due_date = computation.due_date
+    record(
+        session,
+        actor,
+        "deadline.recompute",
+        "deadline",
+        deadline.id,
+        {
+            "trigger_date": {"from": before["trigger_date"], "to": stored["trigger_date"]},
+            "due_date": {"from": before["due_date"], "to": stored["due_date"]},
+            "confirmed_estimate": before["trigger_estimated"],
+            "court_recess_exempt": context.court_recess_exempt,
+            "warnings": len(computation.warnings),
+        },
+    )
+    session.commit()
+    return deadline
+
+
 def add_computed(
     session: Session,
     computation: DeadlineComputation,
@@ -178,9 +268,15 @@ def add_computed(
     title: str | None = None,
     description: str | None = None,
     service_estimate: str | None = None,
+    context: DeadlineContext | None = None,
 ) -> Deadline:
-    """Store a computed deadline (no commit). ``service_estimate`` marks a guessed trigger."""
+    """Store a computed deadline (no commit). ``service_estimate`` marks a guessed trigger.
+
+    ``context`` is kept so that a later recompute counts the same way.
+    """
     stored = computation.model_dump(mode="json")
+    if context is not None:
+        stored["context"] = context.model_dump(mode="json")
     if service_estimate:
         stored["warnings"] = [service_estimate, *stored["warnings"]]
         stored["trigger_estimated"] = True
@@ -220,7 +316,10 @@ def add_computed(
 def create_from_rule(
     session: Session, packs: dict[str, LoadedPack], data: DeadlineFromRule, actor: Actor
 ) -> Deadline:
-    computation = compute(session, packs, data)
+    context = _context_for(session, data)
+    computation = compute_with(
+        _pack(packs, data.pack_id), data.pack_id, data.rule_id, data.trigger_date, context
+    )
     if data.inbound_item_id is not None:
         get_item(session, data.inbound_item_id)
     deadline = add_computed(
@@ -232,6 +331,7 @@ def create_from_rule(
         propose=data.propose,
         title=data.title,
         description=data.description,
+        context=context,
     )
     session.commit()
     return deadline

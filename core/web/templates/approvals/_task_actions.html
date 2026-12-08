@@ -1,0 +1,21 @@
+{# Approve / reject a proposed task, or mark an approved one done. Needs `t` and `back`. #}
+<div class="row">
+  {% if t.status.value == 'proposed' %}
+  <form method="post" action="/approvals/task/{{ t.id }}/approve">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="{{ back }}">
+    <button type="submit" class="small">{{ _('approve') }}</button>
+  </form>
+  <form method="post" action="/approvals/task/{{ t.id }}/reject">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="{{ back }}">
+    <button type="submit" class="secondary small">{{ _('reject') }}</button>
+  </form>
+  {% elif t.status.value == 'approved' %}
+  <form method="post" action="/approvals/task/{{ t.id }}/complete">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="{{ back }}">
+    <button type="submit" class="secondary small">{{ _('complete') }}</button>
+  </form>
+  {% endif %}
+</div>

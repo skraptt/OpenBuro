@@ -12,7 +12,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pyotp
@@ -21,8 +21,12 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
-from core.config import REPO_ROOT
+from core.audit.service import Actor
+from core.config import REPO_ROOT, Settings
+from core.deadlines import service as deadlines
 from core.inbound.models import Channel, InboundItem
+from core.packs.interface import DeadlineContext
+from core.packs.loader import discover
 from tests.conftest import TEST_SECRET_KEY
 
 playwright_sync = pytest.importorskip("playwright.sync_api")
@@ -103,6 +107,19 @@ def test_setup_login_and_inbox_in_a_browser(server: tuple[str, str]) -> None:
                 extracted={},
             )
         )
+        # A deadline the pipeline proposed from a guessed service date, a few days ago.
+        pack = discover(Settings().packs_dir)["tr"].pack
+        trigger = date.today() - timedelta(days=3)
+        computation = deadlines.compute_with(pack, "tr", "hmk.istinaf", trigger, DeadlineContext())
+        deadlines.add_computed(
+            db,
+            computation,
+            Actor.system(),
+            matter_id=None,
+            inbound_item_id=None,
+            propose=True,
+            service_estimate="Tebliğ tarihi TAHMİNİDİR (sentetik test).",
+        )
         db.commit()
     engine.dispose()
 
@@ -148,6 +165,33 @@ def test_setup_login_and_inbox_in_a_browser(server: tuple[str, str]) -> None:
         snap("5-item")
         page.click("form[action$='/archive'] button")
         assert page.locator(".alert.success").is_visible()
+
+        # Approvals: confirm the guessed service date, then approve the deadline.
+        page.click("nav a[href='/approvals']")
+        page.wait_for_url(re.compile(r".*/approvals$"))
+        snap("6-approvals")
+        page.click("text=İstinaf başvurusu (hukuk)")
+        page.wait_for_url(re.compile(r".*/approvals/deadline/[0-9a-f-]{36}$"))
+        assert page.locator("form[action$='/approve']").count() == 0
+        snap("7-deadline-estimated")
+        page.fill("input[name=trigger_date]", trigger.isoformat())
+        page.click("form[action$='/recompute'] button")
+        page.wait_for_url(re.compile(r".*done=recomputed$"))
+        page.click("form[action$='/approve'] button")
+        page.wait_for_url(re.compile(r".*done=deadline_approve$"))
+        assert page.locator(".badge.status-approved").is_visible()
+        snap("8-deadline-approved")
+
+        page.click("nav a[href='/calendar']")
+        page.wait_for_url(re.compile(r".*/calendar$"))
+        # Due within the next 14 days, so it is in the "upcoming" list whatever the month.
+        assert page.locator("section.card li a:has-text('İstinaf başvurusu')").is_visible()
+        snap("9-calendar")
+        page.set_viewport_size({"width": 390, "height": 800})
+        assert page.locator("table.month").is_hidden()
+        assert page.locator("section.agenda").is_visible()
+        snap("10-calendar-phone")
+        page.set_viewport_size({"width": 1100, "height": 800})
 
         # Log out: back to the login page, the inbox is closed again.
         page.click("form[action='/logout'] button")
