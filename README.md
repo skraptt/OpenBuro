@@ -36,6 +36,13 @@ every incoming item through the pipeline. AI is off by default; see `.env.exampl
 local model (`docker compose --profile ollama up`) or an external provider, which needs
 an explicit opt-in. Details: [docs/architecture.md](docs/architecture.md).
 
+### Deadlines from your AI assistant (MCP)
+
+`python -m core.deadline_mcp` is an MCP server. With it, Claude Desktop, Claude Code or
+another MCP client can compute procedural deadlines and list court holidays from the
+jurisdiction packs. It needs no database and sees no client data. See
+[docs/deadline-mcp.md](docs/deadline-mcp.md).
+
 ## Development
 
 Requires [uv](https://docs.astral.sh/uv/) and a PostgreSQL 16 database for tests.

@@ -21,6 +21,7 @@ See CLAUDE.md §3 for the target picture. This page describes what exists now.
 | `core/worker.py` | Background worker: `python -m core.worker` |
 | `core/deadlines/calc.py` | Country-neutral date arithmetic and holiday lookup for deadline rules |
 | `core/packs/conformance.py` | Checks every jurisdiction pack must pass (`python -m core.packs.conformance`) |
+| `core/deadline_mcp/` | Standalone MCP server for deadlines and court calendars, no client data ([deadline-mcp.md](deadline-mcp.md)) |
 | `packs/<id>/` | Jurisdiction packs |
 | `migrations/` | Alembic migrations |
 
