@@ -52,9 +52,10 @@ def test_linking_to_matter_advances_status(api: TestClient, as_lawyer: dict[str,
     body = resp.json()
     assert body["status"] == "linked"
     assert body["classification"] == "existing_matter"
-    assert [i["id"] for i in api.get("/inbound", params={"matter_id": matter["id"]}).json()] == [
-        item["id"]
-    ]
+    assert [
+        i["id"]
+        for i in api.get("/inbound", params={"matter_id": matter["id"]}, headers=as_lawyer).json()
+    ] == [item["id"]]
 
 
 def test_link_to_unknown_matter(api: TestClient, as_lawyer: dict[str, str]) -> None:

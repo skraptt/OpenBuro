@@ -53,12 +53,69 @@ change itself. An event stores who (`actor_kind`, `actor_user_id`), what (`actio
 - Audit details record *which* fields changed, not their values, so no personal data is
   written to a table that can never be erased. Exception: a moved deadline keeps both dates.
 
-## Authentication
+## Login and permissions (M4)
 
-M1 has none. The `X-OpenBuro-User` header names the acting user for the audit log only.
-It is not a security boundary: docker-compose binds the API to `127.0.0.1`. Login and
-role-based permissions arrive with the web UI (M4). The first user can be created without
-the header and must be an admin; after that only admins add users.
+Everything except `GET /health` and the `/auth/*` endpoints needs a full login. A full
+login is a password **and** a second factor (`core/auth/`):
+
+| Step | Endpoint | Session stage afterwards |
+|---|---|---|
+| First run only: create the first user, an admin | `POST /auth/setup` | `enrol` |
+| Password | `POST /auth/login` | `password`, or `enrol` if 2FA is not set up |
+| Set up 2FA: QR code, then the first code; 10 one-time recovery codes are shown once | `POST /auth/enrol/start`, `/auth/enrol/confirm` | `full` |
+| Code from the authenticator app, or a recovery code | `POST /auth/totp` or `/auth/recovery` | `full` |
+| Current state and the CSRF token | `GET /auth/state` | |
+| Change own password | `POST /auth/password` | |
+| Log out | `POST /auth/logout` | |
+
+**Passwords and secrets**
+- Passwords are hashed with argon2 and must be at least 12 characters.
+- An unknown e-mail address is answered exactly like a wrong password (same message,
+  same hashing time).
+- TOTP secrets are encrypted at rest with a key derived from `OPENBURO_SECRET_KEY`. The
+  API refuses to start without it.
+- A TOTP code is accepted once only (the last time step is stored), with ±30 s of clock
+  drift.
+- Recovery codes are stored as SHA-256 hashes.
+
+**Sessions**
+- The cookie (`openburo_session`) is `HttpOnly`, `SameSite=Strict` and `Secure` (unless
+  `OPENBURO_COOKIE_SECURE=false` for local development). It holds a random token; the
+  database keeps only its SHA-256.
+- A session ends after `OPENBURO_SESSION_IDLE_MINUTES` without activity (30) or after
+  `OPENBURO_SESSION_MAX_HOURS` (12).
+- Logging out, changing the password, deactivating a user and resetting their 2FA all
+  revoke sessions.
+- Every request that changes something must send the session's CSRF token: the
+  `X-CSRF-Token` header, or a `csrf_token` form field.
+
+**Brute force**
+- After `OPENBURO_LOGIN_MAX_FAILURES` wrong passwords or codes (5), the account is locked
+  for `OPENBURO_LOGIN_LOCK_MINUTES` (15).
+- Per IP address, at most `OPENBURO_LOGIN_IP_LIMIT` login attempts per 10 minutes (30);
+  after that the answer is 429.
+
+Every step is in the audit log (`auth.*`), never a password or a code.
+
+**Roles.** `role` is `lawyer` or `staff`; `is_admin` is a separate flag, so a lawyer can
+be an admin.
+
+| Action | Lawyer | Staff | Admin flag |
+|---|---|---|---|
+| Read everything, link items, reprocess, upload | ✓ | ✓ | (per role) |
+| Create, approve and reject tasks | ✓ | ✓ | (per role) |
+| Create deadlines | ✓ | only as proposals | (per role) |
+| **Approve, reject, complete or change deadlines** | ✓ | – | (per role) |
+| Audit log | ✓ | – | ✓ |
+| Add or change users, set one-time passwords, reset 2FA | – | – | ✓ |
+
+The deadline rules are enforced twice: in the API (`LawyerDep`) and in
+`core/deadlines/service.py`. A user created by an admin with an `initial_password` must
+change it before doing anything else. The last active admin cannot lose admin rights or
+be deactivated.
+
+Migration 0005 turns the old `admin` role into `staff` with `is_admin`. An admin who is a
+lawyer must be switched to the `lawyer` role by hand.
 
 ## Inbound pipeline (M2)
 

@@ -3,7 +3,7 @@ from datetime import date
 
 from fastapi import APIRouter, status
 
-from core.api.deps import ActorDep, PacksDep, PageDep, SessionDep
+from core.api.deps import ActorDep, LawyerDep, PacksDep, PageDep, SessionDep
 from core.deadlines import service
 from core.deadlines.models import Deadline
 from core.deadlines.schemas import (
@@ -65,14 +65,23 @@ def get_deadline(deadline_id: uuid.UUID, session: SessionDep) -> Deadline:
 
 @router.patch("/{deadline_id}", response_model=DeadlineRead)
 def update_deadline(
-    deadline_id: uuid.UUID, data: DeadlineUpdate, session: SessionDep, actor: ActorDep
+    deadline_id: uuid.UUID,
+    data: DeadlineUpdate,
+    session: SessionDep,
+    actor: ActorDep,
+    _: LawyerDep,
 ) -> Deadline:
+    """Lawyers only."""
     return service.update_deadline(session, deadline_id, data, actor)
 
 
 @router.post("/{deadline_id}/{action}", response_model=DeadlineRead)
 def act_on_deadline(
-    deadline_id: uuid.UUID, action: ProposalAction, session: SessionDep, actor: ActorDep
+    deadline_id: uuid.UUID,
+    action: ProposalAction,
+    session: SessionDep,
+    actor: ActorDep,
+    _: LawyerDep,
 ) -> Deadline:
-    """approve / reject a proposed deadline, or complete an approved one."""
+    """approve / reject a proposed deadline, or complete an approved one. Lawyers only."""
     return service.act_on_deadline(session, deadline_id, action, actor)

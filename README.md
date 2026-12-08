@@ -22,12 +22,14 @@ See [CLAUDE.md](CLAUDE.md) for the vision and milestone plan,
 ## Running
 
 ```bash
-cp .env.example .env   # then set POSTGRES_PASSWORD
+cp .env.example .env   # then set POSTGRES_PASSWORD and OPENBURO_SECRET_KEY
 docker compose up --build
 ```
 
 The API listens on <http://127.0.0.1:8000> (interactive docs at `/docs`).
-There is no login yet: keep it on this machine.
+Logging in needs a password and a code from an authenticator app (see
+[docs/architecture.md](docs/architecture.md#login-and-permissions-m4)). The web interface
+is being built (M4); until it is, keep the API on this machine.
 
 The `worker` service reads the firm's mailbox (read-only, `OPENBURO_IMAP_*`) and runs
 every incoming item through the pipeline. AI is off by default; see `.env.example` for a

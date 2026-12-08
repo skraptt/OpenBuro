@@ -34,7 +34,7 @@ services:
 
   api:
     <<: *app
-    # M1/M2 have no login: only expose the API on this machine.
+    # Until the web UI and HTTPS proxy are in place (M4), only expose the API on this machine.
     ports:
       - "127.0.0.1:8000:8000"
 

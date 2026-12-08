@@ -17,10 +17,12 @@ class Actor:
     kind: ActorKind
     user_id: uuid.UUID | None = None
     model: str | None = None
+    # The user's role ("lawyer", "staff"), for permission checks in services.
+    role: str | None = None
 
     @classmethod
-    def user(cls, user_id: uuid.UUID) -> "Actor":
-        return cls(kind=ActorKind.USER, user_id=user_id)
+    def user(cls, user_id: uuid.UUID, role: str | None = None) -> "Actor":
+        return cls(kind=ActorKind.USER, user_id=user_id, role=role)
 
     @classmethod
     def system(cls) -> "Actor":

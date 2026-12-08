@@ -95,23 +95,27 @@ def test_no_deadline_for_ordinary_mail_spam_or_uploads(
 # --- API --------------------------------------------------------------------------------
 
 
-def test_rules_and_holidays(api: TestClient) -> None:
-    rules = api.get("/packs/tr/rules").json()
+def test_rules_and_holidays(api: TestClient, as_lawyer: dict[str, str]) -> None:
+    rules = api.get("/packs/tr/rules", headers=as_lawyer).json()
     assert {"hmk.istinaf", "cmk.temyiz", "iyuk.istinaf"} <= {r["id"] for r in rules}
-    holidays = api.get("/packs/tr/holidays", params={"year": 2027}).json()
+    holidays = api.get("/packs/tr/holidays", params={"year": 2027}, headers=as_lawyer).json()
     assert {"name": "Adli tatil", "start": "2027-07-20", "end": "2027-08-31"}.items() <= next(
         h for h in holidays if h["name"] == "Adli tatil"
     ).items()
-    assert api.get("/packs/xx/rules").status_code == 404
-    assert api.get("/packs/tr/holidays", params={"year": 1}).status_code == 422
+    assert api.get("/packs/xx/rules", headers=as_lawyer).status_code == 404
+    assert api.get("/packs/tr/holidays", params={"year": 1}, headers=as_lawyer).status_code == 422
 
 
-def test_compute_preview_stores_nothing(api: TestClient, db: Session) -> None:
+def test_compute_preview_stores_nothing(
+    api: TestClient, as_lawyer: dict[str, str], db: Session
+) -> None:
     body = {"pack_id": "tr", "rule_id": "hmk.istinaf", "trigger_date": "2026-07-10"}
-    result = api.post("/deadlines/compute", json=body).json()
+    result = api.post("/deadlines/compute", json=body, headers=as_lawyer).json()
     assert result["due_date"] == "2026-09-07"
     assert any("HMK m. 104" in s for s in result["steps"])
-    exempt = api.post("/deadlines/compute", json=body | {"court_recess_exempt": True}).json()
+    exempt = api.post(
+        "/deadlines/compute", json=body | {"court_recess_exempt": True}, headers=as_lawyer
+    ).json()
     assert exempt["due_date"] == "2026-07-24"
     assert db.scalars(select(Deadline)).first() is None
 
@@ -125,15 +129,24 @@ def test_compute_uses_the_matter_flag(api: TestClient, as_lawyer: dict[str, str]
         "trigger_date": "2026-07-10",
         "matter_id": matter["id"],
     }
-    assert api.post("/deadlines/compute", json=body).json()["due_date"] == "2026-07-24"
+    assert (
+        api.post("/deadlines/compute", json=body, headers=as_lawyer).json()["due_date"]
+        == "2026-07-24"
+    )
 
 
-def test_compute_errors(api: TestClient) -> None:
+def test_compute_errors(api: TestClient, as_lawyer: dict[str, str]) -> None:
     base = {"pack_id": "tr", "rule_id": "hmk.istinaf", "trigger_date": "2026-07-10"}
-    assert api.post("/deadlines/compute", json=base | {"rule_id": "x"}).status_code == 404
-    assert api.post("/deadlines/compute", json=base | {"pack_id": "xx"}).status_code == 404
+    assert (
+        api.post("/deadlines/compute", json=base | {"rule_id": "x"}, headers=as_lawyer).status_code
+        == 404
+    )
+    assert (
+        api.post("/deadlines/compute", json=base | {"pack_id": "xx"}, headers=as_lawyer).status_code
+        == 404
+    )
     missing = base | {"matter_id": "00000000-0000-0000-0000-000000000000"}
-    assert api.post("/deadlines/compute", json=missing).status_code == 404
+    assert api.post("/deadlines/compute", json=missing, headers=as_lawyer).status_code == 404
 
 
 def test_create_from_rule(api: TestClient, as_lawyer: dict[str, str]) -> None:

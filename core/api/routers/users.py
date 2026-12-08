@@ -1,13 +1,12 @@
 import uuid
-from typing import Annotated
 
-from fastapi import APIRouter, Header, HTTPException, status
+from fastapi import APIRouter, status
 
-from core.api.deps import USER_HEADER, SessionDep, current_user
-from core.audit.service import Actor
+from core.api.deps import ActorDep, AdminDep, SessionDep
+from core.auth import service as auth_service
 from core.users import service
-from core.users.models import User, UserRole
-from core.users.schemas import UserCreate, UserRead
+from core.users.models import User
+from core.users.schemas import InitialPassword, UserCreate, UserRead, UserUpdate
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -23,17 +22,29 @@ def get_user(user_id: uuid.UUID, session: SessionDep) -> User:
 
 
 @router.post("", response_model=UserRead, status_code=status.HTTP_201_CREATED)
-def create_user(
-    data: UserCreate,
-    session: SessionDep,
-    user_id: Annotated[uuid.UUID | None, Header(alias=USER_HEADER)] = None,
+def create_user(data: UserCreate, session: SessionDep, admin: AdminDep, actor: ActorDep) -> User:
+    """Admins only. The first user is created through /auth/setup."""
+    return service.create_user(session, data, actor)
+
+
+@router.patch("/{user_id}", response_model=UserRead)
+def update_user(
+    user_id: uuid.UUID, data: UserUpdate, session: SessionDep, admin: AdminDep, actor: ActorDep
 ) -> User:
-    if not service.any_users(session):
-        # Bootstrap: the very first user is created by the system and must be an admin.
-        if data.role is not UserRole.ADMIN:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "first user must be admin")
-        return service.create_user(session, data, Actor.system())
-    actor_user = current_user(session, user_id)
-    if actor_user.role is not UserRole.ADMIN:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "only an admin can add users")
-    return service.create_user(session, data, Actor.user(actor_user.id))
+    return service.update_user(session, user_id, data, actor)
+
+
+@router.post("/{user_id}/password", status_code=status.HTTP_204_NO_CONTENT)
+def set_initial_password(
+    user_id: uuid.UUID, data: InitialPassword, session: SessionDep, admin: AdminDep
+) -> None:
+    """A one-time password; the user must change it after logging in."""
+    auth_service.set_initial_password(
+        session, admin, service.get_user(session, user_id), data.password
+    )
+
+
+@router.post("/{user_id}/reset-2fa", status_code=status.HTTP_204_NO_CONTENT)
+def reset_two_factor(user_id: uuid.UUID, session: SessionDep, admin: AdminDep) -> None:
+    """For a lost phone: the user sets up two-factor login again at the next login."""
+    auth_service.reset_two_factor(session, admin, service.get_user(session, user_id))

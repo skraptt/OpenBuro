@@ -45,6 +45,19 @@ class Settings(BaseSettings):
     ai_effort: Literal["low", "medium", "high"] = "low"
     ai_timeout_seconds: float = 120.0
 
+    # --- Login (M4) ---
+    # Required by the API: encrypts TOTP secrets at rest. Generate one with
+    #   python -c "import secrets; print(secrets.token_urlsafe(48))"
+    # and keep it: changing it makes every two-factor setup unreadable.
+    secret_key: SecretStr = SecretStr("")
+    session_idle_minutes: int = 30
+    session_max_hours: int = 12
+    # Send the session cookie over HTTPS only. Turn off only for local development.
+    cookie_secure: bool = True
+    login_max_failures: int = 5  # per account, then a temporary lock
+    login_lock_minutes: int = 15
+    login_ip_limit: int = 30  # attempts per IP address per 10 minutes
+
     # --- Worker ---
     worker_max_attempts: int = 5
     worker_idle_seconds: float = 5.0
