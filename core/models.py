@@ -1,5 +1,6 @@
 """Import every model so ``Base.metadata`` is complete (used by Alembic and tests)."""
 
+from core.assistant.models import MatterSummary, ReplyDraft
 from core.audit.models import AuditEvent
 from core.auth.models import AuthSession, RecoveryCode
 from core.db import Base
@@ -18,7 +19,9 @@ __all__ = [
     "InboundItem",
     "MailboxCursor",
     "Matter",
+    "MatterSummary",
     "RecoveryCode",
+    "ReplyDraft",
     "Task",
     "User",
 ]

@@ -2,7 +2,18 @@ import uuid
 
 from fastapi import APIRouter, status
 
-from core.api.deps import ActorDep, PageDep, SessionDep
+from core.api.deps import (
+    ActorDep,
+    AIProviderDep,
+    CurrentUser,
+    PacksDep,
+    PageDep,
+    SessionDep,
+    SettingsDep,
+)
+from core.assistant import service as assistant
+from core.assistant.models import MatterSummary
+from core.errors import NotFoundError
 from core.matters import service
 from core.matters.models import Client, Matter, MatterStatus
 from core.matters.schemas import (
@@ -11,6 +22,7 @@ from core.matters.schemas import (
     ClientUpdate,
     MatterCreate,
     MatterRead,
+    MatterSummaryRead,
     MatterUpdate,
 )
 
@@ -67,3 +79,35 @@ def update_matter(
     matter_id: uuid.UUID, data: MatterUpdate, session: SessionDep, actor: ActorDep
 ) -> Matter:
     return service.update_matter(session, matter_id, data, actor)
+
+
+@matters.get("/{matter_id}/summary", response_model=MatterSummaryRead)
+def get_summary(matter_id: uuid.UUID, session: SessionDep) -> MatterSummary:
+    """The latest AI summary of the matter."""
+    service.get_matter(session, matter_id)
+    summary = assistant.latest_summary(session, matter_id)
+    if summary is None:
+        raise NotFoundError("summary of matter", matter_id)
+    return summary
+
+
+@matters.post("/{matter_id}/summary", response_model=MatterSummaryRead, status_code=201)
+def create_summary(
+    matter_id: uuid.UUID,
+    session: SessionDep,
+    actor: ActorDep,
+    user: CurrentUser,
+    provider: AIProviderDep,
+    packs: PacksDep,
+    settings: SettingsDep,
+) -> MatterSummary:
+    """Ask the AI assistant for a new summary, in the user's language. 503 if AI is off."""
+    return assistant.generate_summary(
+        session,
+        provider,
+        packs,
+        matter_id,
+        actor,
+        language=user.language or settings.default_language,
+        redact=settings.ai_redact,
+    )
