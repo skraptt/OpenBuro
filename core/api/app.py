@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -6,6 +7,8 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 
+from core.ai.base import AIConfigError
+from core.ai.factory import build_provider
 from core.api.deps import current_user
 from core.api.routers import auth, deadlines, inbound, matters, system, tasks, users
 from core.auth.crypto import SecretBox
@@ -13,6 +16,7 @@ from core.auth.ratelimit import SlidingWindowLimiter
 from core.auth.service import AuthError, LockedError, PasswordPolicyError
 from core.config import Settings, get_settings
 from core.errors import (
+    AIUnavailableError,
     ConflictError,
     DomainError,
     ForbiddenError,
@@ -23,11 +27,14 @@ from core.packs.loader import discover
 from core.storage import FileStorage
 from core.web import setup as web
 
+log = logging.getLogger(__name__)
+
 _STATUS = {
     NotFoundError: status.HTTP_404_NOT_FOUND,
     ConflictError: status.HTTP_409_CONFLICT,
     ForbiddenError: status.HTTP_403_FORBIDDEN,
     UnsupportedMediaError: status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+    AIUnavailableError: status.HTTP_503_SERVICE_UNAVAILABLE,
     AuthError: status.HTTP_401_UNAUTHORIZED,
     LockedError: status.HTTP_429_TOO_MANY_REQUESTS,
     PasswordPolicyError: status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -45,6 +52,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # No login without a secret key: refuse to start rather than store TOTP secrets
         # in a form anyone with the database could read.
         SecretBox(settings.secret_key.get_secret_value())
+        # The assistant: None when AI is off. Unsafe settings (an external provider without
+        # the firm's opt-in) switch it off rather than stopping the whole office.
+        if not hasattr(app.state, "ai_provider"):
+            try:
+                app.state.ai_provider = build_provider(settings)
+            except AIConfigError as exc:
+                log.error("AI assistant disabled: %s", exc)
+                app.state.ai_provider = None
         yield
 
     app = FastAPI(title="OpenBüro", version="0.1.0", lifespan=lifespan)

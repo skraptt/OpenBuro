@@ -133,6 +133,10 @@ textarea { font: inherit; color: var(--text); background: var(--surface); border
 .dot.warning { background: var(--warn); } .dot.error { background: var(--danger); }
 code.detail { font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+.assistant h3 { font-size: .95rem; margin: .8rem 0 .3rem; }
+.assistant ul, .assistant ol { margin: 0; padding-left: 1.2rem; }
+button[aria-busy="true"] { opacity: .7; cursor: progress; }
+
 @media (max-width: 760px) {
   .columns { grid-template-columns: 1fr; }
   .items thead { display: none; }

@@ -22,6 +22,39 @@
 
 <div class="columns">
 <div class="col-main">
+  <section class="card assistant" id="summary">
+    <div class="head-row">
+      <h2>{{ _('summary.title') }}</h2>
+      {% if ai_on %}
+      <form method="post" action="/office/matters/{{ matter.id }}/summary" hx-boost="false">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="{{ 'secondary ' if summary else '' }}small" data-busy="{{ _('summary.working') }}">{{ _('summary.refresh') if summary else _('summary.create') }}</button>
+      </form>
+      {% endif %}
+    </div>
+    {% if ai_error %}<p class="alert error" role="alert">{{ _('ai.error.' ~ ai_error) }}</p>{% endif %}
+    {% if summary %}
+      {% set c = summary.content %}
+      {% if summary_stale %}<p class="alert warning">{{ _('summary.stale') }}</p>{% endif %}
+      <p>{{ c.get('overview', '') }}</p>
+      {% if c.get('status') %}<p><strong>{{ _('summary.status') }}:</strong> {{ c['status'] }}</p>{% endif %}
+      {% if c.get('facts') %}<h3>{{ _('summary.facts') }}</h3><ul>{% for f in c['facts'] %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}
+      {% if c.get('parties') %}<h3>{{ _('summary.parties') }}</h3><ul>{% for p in c['parties'] %}<li>{{ p.get('name') }} <span class="muted">· {{ p.get('role') }}</span></li>{% endfor %}</ul>{% endif %}
+      {% if c.get('open_points') %}<h3>{{ _('summary.open_points') }}</h3><ul>{% for x in c['open_points'] %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+      {% if c.get('next_steps') %}<h3>{{ _('summary.next_steps') }}</h3><ol>{% for x in c['next_steps'] %}<li>{{ x }}</li>{% endfor %}</ol>{% endif %}
+      {% if c.get('sources') %}
+      <p class="muted">{{ _('summary.sources') }}:
+        {% for n in c['sources'] %}{% set item_id = summary.item_ids[n - 1] %}<a href="/inbox/{{ item_id }}">[{{ n }}]</a> {% endfor %}</p>
+      {% endif %}
+      <p class="hint">{{ _('summary.meta', when=fmt.datetime(summary.created_at), model=summary.model, n=summary.item_ids | length) }}{% if summary.redacted %} {{ _('summary.redacted') }}{% endif %}</p>
+      <p class="hint">{{ _('ai.check') }}</p>
+    {% elif ai_on %}
+      <p class="muted">{{ _('summary.none') }}</p>
+    {% else %}
+      <p class="muted">{{ _('ai.off') }}</p>
+    {% endif %}
+  </section>
+
   <section class="card">
     <h2>{{ _('matter.items') }} <span class="count">{{ items | length }}</span></h2>
     {% if items %}

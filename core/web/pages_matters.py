@@ -12,8 +12,10 @@ from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from core.api.deps import CsrfDep
+from core.assistant import service as assistant
 from core.audit.service import Actor
 from core.deadlines.models import Deadline
+from core.errors import AIUnavailableError
 from core.inbound.models import InboundItem
 from core.matters import service
 from core.matters.models import Client, ClientKind, Matter, MatterStatus
@@ -218,10 +220,19 @@ def create_matter(
     return redirect(page.request, f"/office/matters/{matter.id}?done=matter_created")
 
 
+AI_ERRORS = frozenset({"off", "refused", "failed"})
+
+
 @router.get("/office/matters/{matter_id}")
-def matter_detail(page: Page, matter_id: uuid.UUID, done: str | None = None) -> Response:
+def matter_detail(
+    page: Page,
+    matter_id: uuid.UUID,
+    done: str | None = None,
+    ai_error: Annotated[str | None, Query(max_length=20)] = None,
+) -> Response:
     session = page.session
     matter = service.get_matter(session, matter_id)
+    summary = assistant.latest_summary(session, matter.id)
     return page.render(
         "matters/detail.html",
         matter=matter,
@@ -245,7 +256,29 @@ def matter_detail(page: Page, matter_id: uuid.UUID, done: str | None = None) -> 
             )
         ),
         done=done,
+        summary=summary,
+        summary_stale=bool(summary and assistant.is_stale(session, summary)),
+        ai_on=page.request.app.state.ai_provider is not None,
+        ai_error=ai_error if ai_error in AI_ERRORS else None,
     )
+
+
+@router.post("/office/matters/{matter_id}/summary")
+def create_summary(page: Page, _: CsrfDep, matter_id: uuid.UUID) -> Response:
+    assert page.user is not None
+    try:
+        assistant.generate_summary(
+            page.session,
+            page.request.app.state.ai_provider,
+            _packs(page),
+            matter_id,
+            _actor(page),
+            language=page.lang,
+            redact=page.settings.ai_redact,
+        )
+    except AIUnavailableError as exc:
+        return redirect(page.request, f"/office/matters/{matter_id}?ai_error={exc.reason}#summary")
+    return redirect(page.request, f"/office/matters/{matter_id}?done=summary_created#summary")
 
 
 @router.get("/office/matters/{matter_id}/edit")

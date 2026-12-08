@@ -251,6 +251,29 @@ Nothing is ever sent.
 - `uv run python -m scripts.eval_classify` measures a real provider on the labelled synthetic set in
   `eval/`. It asks before sending anything; it is never run in CI.
 
+## AI assistant (M5)
+
+`core/assistant/` builds on the same provider layer, opt-in and redaction as the
+classifier. Everything it writes is a proposal for a lawyer to check.
+
+**Matter summary** (`POST /matters/{id}/summary`, or the button on the matter page)
+- **Input:** the matter's facts, its open deadlines and tasks, and its 40 most recent
+  items, oldest first, numbered `[1]`, `[2]`, ... Each item is capped; so is the total.
+- **Output:** overview, facts with the items they come from, parties, stage, open
+  points and next steps, in the user's interface language.
+- **Deadlines:** the model is given the deadlines as facts and told never to compute
+  one. Proposed deadlines are marked as such.
+- **Redaction:** before sending, the pack patterns and the names of all clients are
+  replaced by placeholders; the stored answer has the names put back.
+- **Storage:** each summary is stored in `matter_summaries` with the model, the
+  language and the items it saw. A newer item marks it as out of date.
+- **Audit:** `ai.matter_summary` is written with the actor kind `ai`, the model and the
+  requesting user. The detail has counts only: items, placeholders per kind and
+  tokens, never content. Failures are written as `.refused` / `.failed`.
+- **Errors:** with AI off, unsafe settings (an external provider without the opt-in)
+  or an unreachable model, the API answers 503 and the page says why. The rest of
+  OpenBüro keeps working.
+
 ## Deadline engine (M3)
 
 Packs own the counting rules; the core only stores and audits the result.
