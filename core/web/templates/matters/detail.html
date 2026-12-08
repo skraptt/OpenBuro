@@ -55,6 +55,34 @@
     {% endif %}
   </section>
 
+  <section class="card assistant" id="questions">
+    <h2>{{ _('ask.title') }}</h2>
+    {% if ai_on %}
+    <form method="post" action="/office/matters/{{ matter.id }}/questions" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label class="visually-hidden" for="question">{{ _('ask.title') }}</label>
+      <textarea id="question" name="question" rows="2" maxlength="2000" required placeholder="{{ _('ask.example') }}"></textarea>
+      <div class="row">
+        <button type="submit" class="small" data-busy="{{ _('summary.working') }}">{{ _('ask.submit') }}</button>
+        <span class="hint">{% if knowledge %}{{ _('ask.knowledge', sources=knowledge | join(', ')) }}{% else %}{{ _('ask.no_knowledge') }}{% endif %}</span>
+      </div>
+    </form>
+    {% else %}
+    <p class="muted">{{ _('ai.off') }}</p>
+    {% endif %}
+    {% for q in questions %}
+    <details class="qa" {% if loop.first %}open{% endif %}>
+      <summary>{{ q.question }}</summary>
+      <div class="answer pre">{{ q.answer }}</div>
+      {% if q.consulted %}
+      <p class="muted">{{ _('ask.consulted') }}:</p>
+      <ul class="consulted">{% for c in q.consulted %}<li><code>{{ c.get('server') }} · {{ c.get('tool') }}</code> <span class="muted">{{ c.get('arguments') | tojson }}</span>{% if c.get('error') %} <span class="badge warning">{{ _('ask.tool_error') }}</span>{% endif %}</li>{% endfor %}</ul>
+      {% endif %}
+      <p class="hint">{{ fmt.datetime(q.created_at) }} · {{ q.model }}{% if q.redacted %} · {{ _('summary.redacted') }}{% endif %} {{ _('ai.check') }}</p>
+    </details>
+    {% endfor %}
+  </section>
+
   <section class="card">
     <h2>{{ _('matter.items') }} <span class="count">{{ items | length }}</span></h2>
     {% if items %}

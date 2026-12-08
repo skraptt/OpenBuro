@@ -11,8 +11,10 @@ from core.api.deps import (
     SessionDep,
     SettingsDep,
 )
+from core.assistant import questions
 from core.assistant import service as assistant
-from core.assistant.models import MatterSummary
+from core.assistant.models import MatterQuestion, MatterSummary
+from core.assistant.schemas import MatterQuestionCreate, MatterQuestionRead
 from core.errors import NotFoundError
 from core.matters import service
 from core.matters.models import Client, Matter, MatterStatus
@@ -107,6 +109,37 @@ def create_summary(
         provider,
         packs,
         matter_id,
+        actor,
+        language=user.language or settings.default_language,
+        redact=settings.ai_redact,
+    )
+
+
+@matters.get("/{matter_id}/questions", response_model=list[MatterQuestionRead])
+def list_questions(matter_id: uuid.UUID, session: SessionDep) -> list[MatterQuestion]:
+    service.get_matter(session, matter_id)
+    return questions.recent_questions(session, matter_id, limit=50)
+
+
+@matters.post("/{matter_id}/questions", response_model=MatterQuestionRead, status_code=201)
+def ask_question(
+    matter_id: uuid.UUID,
+    data: MatterQuestionCreate,
+    session: SessionDep,
+    actor: ActorDep,
+    user: CurrentUser,
+    provider: AIProviderDep,
+    packs: PacksDep,
+    settings: SettingsDep,
+) -> MatterQuestion:
+    """Ask the assistant about the matter; it may look up legislation on the packs'
+    knowledge servers. 503 if AI is off or a server cannot be reached."""
+    return questions.ask(
+        session,
+        provider,
+        packs,
+        matter_id,
+        data.question,
         actor,
         language=user.language or settings.default_language,
         redact=settings.ai_redact,

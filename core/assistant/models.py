@@ -64,3 +64,25 @@ class ReplyDraft(IdMixin, TimestampMixin, Base):
     redacted: Mapped[bool] = mapped_column(Boolean)
     # Changed by a person after the AI wrote it.
     edited: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class MatterQuestion(IdMixin, TimestampMixin, Base):
+    """A lawyer's question about a matter and the assistant's answer."""
+
+    __tablename__ = "matter_questions"
+
+    matter_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("matters.id", ondelete="CASCADE"), index=True
+    )
+    asked_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    question: Mapped[str] = mapped_column(Text)
+    answer: Mapped[str] = mapped_column(Text)
+    provider: Mapped[str] = mapped_column(String(32))
+    model: Mapped[str] = mapped_column(String(200))
+    language: Mapped[str] = mapped_column(String(8))
+    # Knowledge-server calls the model made: server, tool, arguments (as sent: redacted).
+    consulted: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    item_ids: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    redacted: Mapped[bool] = mapped_column(Boolean)

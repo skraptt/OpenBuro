@@ -69,7 +69,7 @@ def call_model[R](
             detail | {"error": type(exc).__name__},
         )
         session.commit()
-        raise AIUnavailableError("failed") from exc
+        raise AIUnavailableError(getattr(exc, "reason", "failed")) from exc
 
 
 def require_user(actor: Actor) -> uuid.UUID:
@@ -86,7 +86,7 @@ def redactor_for(session: Session, packs: dict[str, LoadedPack], enabled: bool) 
     return Redactor(patterns=patterns, names=session.scalars(select(Client.name)))
 
 
-def _matter_text(session: Session, matter: Matter) -> tuple[MatterText, list[InboundItem]]:
+def matter_text(session: Session, matter: Matter) -> tuple[MatterText, list[InboundItem]]:
     client = session.get(Client, matter.client_id)
     recent = list(
         session.scalars(
@@ -137,7 +137,7 @@ def generate_summary(
     matter = get_matter(session, matter_id)
     if provider is None:
         raise AIUnavailableError("off")
-    text, items = _matter_text(session, matter)
+    text, items = matter_text(session, matter)
     redactor = redactor_for(session, packs, redact)
     # The AI acts on the user's request: the audit event names both.
     ai = Actor(kind=ActorKind.AI, user_id=actor.user_id, model=provider.model)
