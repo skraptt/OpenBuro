@@ -41,6 +41,15 @@ class DeadlineFromRule(DeadlineCompute):
     propose: bool = False
 
 
+class DeadlineRecompute(BaseModel):
+    """Compute a stored deadline again from the real trigger date (e.g. the service date)."""
+
+    trigger_date: date
+    # None: keep what the deadline was computed with (or the matter's setting).
+    court_recess_exempt: bool | None = None
+    region: str | None = Field(default=None, max_length=32)
+
+
 class DeadlineUpdate(PatchModel):
     required_fields: ClassVar[frozenset[str]] = frozenset({"title", "due_date"})
 

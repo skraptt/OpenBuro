@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% set nav = 'approvals' %}
+{% block title %}{{ _('approvals.title') }}{% endblock %}
+{% block content %}
+<h1>{{ _('approvals.title') }}</h1>
+{% if done %}<p class="alert success" role="status">{{ _('done.' ~ done) }}</p>{% endif %}
+
+<section class="card">
+  <h2>{{ _('approvals.deadlines') }} <span class="count">{{ deadlines | length }}</span></h2>
+  {% if not is_lawyer %}<p class="hint">{{ _('approvals.lawyers_only') }}</p>{% endif %}
+  {% if deadlines %}
+  <table class="items">
+    <thead><tr>
+      <th scope="col">{{ _('deadline.due') }}</th>
+      <th scope="col">{{ _('deadline.title') }}</th>
+      <th scope="col">{{ _('inbox.col.matter') }}</th>
+      <th scope="col">{{ _('deadline.source') }}</th>
+    </tr></thead>
+    <tbody>
+    {% for d in deadlines %}
+      <tr>
+        <td class="nowrap"><strong>{{ fmt.date(d.due_date, weekday=True) }}</strong>
+          {% if d.due_date < today %}<span class="badge deadline">{{ _('deadline.overdue') }}</span>{% endif %}</td>
+        <td><a href="/approvals/deadline/{{ d.id }}">{{ d.title }}</a>
+          {% if estimate(d) %}<div><span class="badge warning">{{ _('deadline.estimated') }}</span></div>{% endif %}</td>
+        <td class="clip">{{ matters.get(d.matter_id, '—') }}</td>
+        <td class="clip">{% if d.inbound_item_id %}<a href="/inbox/{{ d.inbound_item_id }}">{{ items.get(d.inbound_item_id) or _('inbox.no_subject') }}</a>{% else %}—{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">{{ _('approvals.none') }}</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ _('approvals.tasks') }} <span class="count">{{ tasks | length }}</span></h2>
+  {% if tasks %}
+  <ul class="plain">
+    {% for t in tasks %}
+    <li class="proposal">
+      <div><strong>{{ t.title }}</strong>
+        {% if t.due_at %}<span class="muted"> · {{ fmt.datetime(t.due_at) }}</span>{% endif %}
+        {% if t.matter_id %}<span class="muted"> · {{ matters.get(t.matter_id, '') }}</span>{% endif %}
+        {% if t.inbound_item_id %} · <a href="/inbox/{{ t.inbound_item_id }}">{{ items.get(t.inbound_item_id) or _('inbox.no_subject') }}</a>{% endif %}
+      </div>
+      {% if t.description %}<div class="muted">{{ t.description }}</div>{% endif %}
+      {% set back = '/approvals' %}
+      {% include "approvals/_task_actions.html" %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">{{ _('approvals.none') }}</p>
+  {% endif %}
+</section>
+{% endblock %}

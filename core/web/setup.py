@@ -8,14 +8,25 @@ from fastapi.staticfiles import StaticFiles
 
 from core.config import Settings
 from core.errors import ConflictError, ForbiddenError, NotFoundError
-from core.web import pages_auth, pages_inbox
+from core.web import pages_auth, pages_deadlines, pages_inbox
 from core.web.context import LANG_COOKIE, STATIC_VERSION, Redirect, redirect, templates
 from core.web.i18n import LANGUAGES, Formatter, negotiate, translate
 from core.web.security import security_middleware
 
 STATIC_DIR = Path(__file__).parent / "static"
 # Paths served as HTML pages. Everything else is the JSON API.
-WEB_PREFIXES = ("/inbox", "/login", "/setup", "/2fa", "/enrol", "/password", "/logout", "/language")
+WEB_PREFIXES = (
+    "/inbox",
+    "/approvals",
+    "/calendar",
+    "/login",
+    "/setup",
+    "/2fa",
+    "/enrol",
+    "/password",
+    "/logout",
+    "/language",
+)
 ERROR_KEYS = {
     NotFoundError: "error.not_found",
     ConflictError: "error.conflict",
@@ -55,6 +66,7 @@ def install(app: FastAPI) -> None:
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.include_router(pages_auth.router)
     app.include_router(pages_inbox.router)
+    app.include_router(pages_deadlines.router)
 
     @app.exception_handler(Redirect)
     async def _redirect(request: Request, exc: Redirect) -> Response:

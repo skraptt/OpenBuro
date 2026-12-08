@@ -7,18 +7,22 @@ from typing import Annotated, Any
 from fastapi import Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from core.api.deps import SESSION_COOKIE, SessionDep, SettingsDep
 from core.auth import service as auth_service
 from core.auth.models import AuthSession, SessionStage
 from core.config import Settings
+from core.deadlines.models import Deadline
+from core.proposals import ProposalStatus
+from core.tasks.models import Task
 from core.users.models import User
 from core.web.i18n import LANGUAGES, Formatter, negotiate, translate
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 LANG_COOKIE = "openburo_lang"
-STATIC_VERSION = "1"  # bump to make browsers reload app.css / app.js
+STATIC_VERSION = "2"  # bump to make browsers reload app.css / app.js
 
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
@@ -53,8 +57,23 @@ class PageContext:
     def t(self, key: str, **values: object) -> str:
         return translate(self.lang, key, **values)
 
+    def pending_count(self) -> int:
+        """Proposals waiting for a decision (shown in the menu)."""
+        if self.user is None:
+            return 0
+        return sum(
+            self.session.scalar(
+                select(func.count())
+                .select_from(model)
+                .where(model.status == ProposalStatus.PROPOSED)
+            )
+            or 0
+            for model in (Deadline, Task)
+        )
+
     def render(self, template: str, status_code: int = 200, **values: Any) -> HTMLResponse:
         context = {
+            "pending_count": self.pending_count,
             "_": self.t,
             "fmt": self.fmt,
             "lang": self.lang,
