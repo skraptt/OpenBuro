@@ -45,6 +45,11 @@ class Settings(BaseSettings):
     ai_effort: Literal["low", "medium", "high"] = "low"
     ai_timeout_seconds: float = 120.0
 
+    # --- Web interface (M4) ---
+    # Times are shown in this time zone; the language is used until a user picks one.
+    timezone: str = "Europe/Istanbul"
+    default_language: Literal["tr", "de", "en"] = "tr"
+
     # --- Login (M4) ---
     # Required by the API: encrypts TOTP secrets at rest. Generate one with
     #   python -c "import secrets; print(secrets.token_urlsafe(48))"

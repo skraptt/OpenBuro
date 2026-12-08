@@ -1,0 +1,11 @@
+{% extends "auth/_box.html" %}
+{% block title %}{{ _('recovery.title') }}{% endblock %}
+{% block heading %}{{ _('recovery.title') }}{% endblock %}
+{% block form %}
+<p class="alert warning">{{ _('recovery.once') }}</p>
+<ul class="codes">
+  {% for code in codes %}<li><code>{{ code }}</code></li>{% endfor %}
+</ul>
+<p>{{ _('recovery.how') }}</p>
+<a class="button" href="/inbox">{{ _('recovery.done') }}</a>
+{% endblock %}

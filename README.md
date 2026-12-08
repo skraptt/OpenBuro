@@ -26,10 +26,11 @@ cp .env.example .env   # then set POSTGRES_PASSWORD and OPENBURO_SECRET_KEY
 docker compose up --build
 ```
 
-The API listens on <http://127.0.0.1:8000> (interactive docs at `/docs`).
-Logging in needs a password and a code from an authenticator app (see
-[docs/architecture.md](docs/architecture.md#login-and-permissions-m4)). The web interface
-is being built (M4); until it is, keep the API on this machine.
+Open <http://127.0.0.1:8000>: the first visit creates the first account, then sets up
+two-factor login with an authenticator app (see
+[docs/architecture.md](docs/architecture.md#login-and-permissions-m4)). The interface is in
+Turkish, German and English. Until the HTTPS proxy for the office network is in place
+(M4), keep it on this machine. The JSON API is documented at `/docs`.
 
 The `worker` service reads the firm's mailbox (read-only, `OPENBURO_IMAP_*`) and runs
 every incoming item through the pipeline. AI is off by default; see `.env.example` for a

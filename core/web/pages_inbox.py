@@ -1,0 +1,231 @@
+"""Inbox: the list of inbound items and one item with its attachments and links."""
+
+import uuid
+from typing import Annotated, Any
+from urllib.parse import quote
+
+from fastapi import APIRouter, Form, Query
+from fastapi.responses import Response
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from core.api.deps import CsrfDep
+from core.audit.service import Actor, record
+from core.deadlines.models import Deadline
+from core.errors import ConflictError, NotFoundError
+from core.inbound import service
+from core.inbound.extract import is_pdf
+from core.inbound.models import InboundItem, InboundStatus
+from core.inbound.schemas import InboundItemUpdate
+from core.matters.models import Client, Matter, MatterStatus
+from core.proposals import ProposalStatus
+from core.storage import FileStorage, StorageError
+from core.tasks.models import Task
+from core.web.context import Page, PageContext, redirect
+
+router = APIRouter(include_in_schema=False)
+
+PAGE_SIZE = 50
+# Tabs of the inbox. "open" is everything a person may still have to look at.
+TABS: dict[str, tuple[InboundStatus, ...]] = {
+    "open": (
+        InboundStatus.NEW,
+        InboundStatus.CLASSIFIED,
+        InboundStatus.LINKED,
+        InboundStatus.ACTIONED,
+        InboundStatus.FAILED,
+    ),
+    "new": (InboundStatus.NEW,),
+    "classified": (InboundStatus.CLASSIFIED,),
+    "linked": (InboundStatus.LINKED,),
+    "failed": (InboundStatus.FAILED,),
+    "archived": (InboundStatus.ARCHIVED,),
+}
+
+
+def _actor(page: PageContext) -> Actor:
+    assert page.user is not None
+    return Actor.user(page.user.id, role=page.user.role.value)
+
+
+def _counts(session: Session) -> dict[str, int]:
+    by_status = dict(
+        session.execute(select(InboundItem.status, func.count()).group_by(InboundItem.status)).all()
+    )
+    return {tab: sum(by_status.get(s, 0) for s in statuses) for tab, statuses in TABS.items()}
+
+
+def _proposed_deadlines(session: Session, item_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+    if not item_ids:
+        return {}
+    stmt = (
+        select(Deadline.inbound_item_id, func.count())
+        .where(Deadline.inbound_item_id.in_(item_ids), Deadline.status == ProposalStatus.PROPOSED)
+        .group_by(Deadline.inbound_item_id)
+    )
+    return {item_id: n for item_id, n in session.execute(stmt) if item_id}
+
+
+def _matter_titles(session: Session, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
+    if not ids:
+        return {}
+    return dict(session.execute(select(Matter.id, Matter.title).where(Matter.id.in_(ids))).all())
+
+
+@router.get("/")
+def home(page: Page) -> Response:
+    return redirect(page.request, "/inbox")
+
+
+@router.get("/inbox")
+def inbox(
+    page: Page,
+    tab: Annotated[str, Query(max_length=20)] = "open",
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> Response:
+    statuses = TABS.get(tab, TABS["open"])
+    stmt = (
+        select(InboundItem)
+        .where(InboundItem.status.in_(statuses))
+        .order_by(InboundItem.received_at.desc(), InboundItem.id)
+        .offset(offset)
+        .limit(PAGE_SIZE + 1)
+    )
+    rows = list(page.session.scalars(stmt))
+    has_more = len(rows) > PAGE_SIZE
+    items = rows[:PAGE_SIZE]
+    context: dict[str, Any] = {
+        "tab": tab if tab in TABS else "open",
+        "tabs": list(TABS),
+        "counts": _counts(page.session),
+        "items": items,
+        "offset": offset,
+        "page_size": PAGE_SIZE,
+        "has_more": has_more,
+        "deadline_counts": _proposed_deadlines(page.session, [i.id for i in items]),
+        "matters": _matter_titles(
+            page.session,
+            {m for i in items for m in (i.matter_id, i.suggested_matter_id) if m},
+        ),
+    }
+    # HTMX swaps only the list when a tab or the next page is clicked.
+    template = "inbox/_list.html" if page.request.headers.get("HX-Request") else "inbox/list.html"
+    return page.render(template, **context)
+
+
+def _item(page: PageContext, item_id: uuid.UUID) -> InboundItem:
+    return service.get_item(page.session, item_id)
+
+
+@router.get("/inbox/{item_id}")
+def item_detail(page: Page, item_id: uuid.UUID, done: str | None = None) -> Response:
+    item = _item(page, item_id)
+    session = page.session
+    open_matters = session.execute(
+        select(Matter.id, Matter.title, Client.name)
+        .join(Client, Client.id == Matter.client_id)
+        .where(Matter.status == MatterStatus.OPEN)
+        .order_by(Matter.title)
+        .limit(500)
+    ).all()
+    return page.render(
+        "inbox/detail.html",
+        item=item,
+        matter=session.get(Matter, item.matter_id) if item.matter_id else None,
+        suggested=session.get(Matter, item.suggested_matter_id)
+        if item.suggested_matter_id
+        else None,
+        open_matters=open_matters,
+        tasks=list(session.scalars(select(Task).where(Task.inbound_item_id == item.id))),
+        deadlines=list(
+            session.scalars(
+                select(Deadline)
+                .where(Deadline.inbound_item_id == item.id)
+                .order_by(Deadline.due_date)
+            )
+        ),
+        hints=item.extracted.get("pack_hints", {}),
+        done=done,
+    )
+
+
+def _back(page: PageContext, item_id: uuid.UUID, done: str) -> Response:
+    return redirect(page.request, f"/inbox/{item_id}?done={done}")
+
+
+@router.post("/inbox/{item_id}/link/confirm")
+def confirm_link(page: Page, _: CsrfDep, item_id: uuid.UUID) -> Response:
+    service.confirm_link(page.session, item_id, _actor(page))
+    return _back(page, item_id, "linked")
+
+
+@router.post("/inbox/{item_id}/link/reject")
+def reject_link(page: Page, _: CsrfDep, item_id: uuid.UUID) -> Response:
+    service.reject_link(page.session, item_id, _actor(page))
+    return _back(page, item_id, "unlinked")
+
+
+@router.post("/inbox/{item_id}/link")
+def link(
+    page: Page, _: CsrfDep, item_id: uuid.UUID, matter_id: Annotated[uuid.UUID, Form()]
+) -> Response:
+    service.update_item(page.session, item_id, InboundItemUpdate(matter_id=matter_id), _actor(page))
+    return _back(page, item_id, "linked")
+
+
+@router.post("/inbox/{item_id}/reprocess")
+def reprocess(page: Page, _: CsrfDep, item_id: uuid.UUID) -> Response:
+    service.reprocess_item(page.session, item_id, _actor(page))
+    return _back(page, item_id, "queued")
+
+
+@router.post("/inbox/{item_id}/archive")
+def archive(page: Page, _: CsrfDep, item_id: uuid.UUID) -> Response:
+    data = InboundItemUpdate(status=InboundStatus.ARCHIVED)
+    service.update_item(page.session, item_id, data, _actor(page))
+    return _back(page, item_id, "archived")
+
+
+@router.post("/inbox/{item_id}/unarchive")
+def unarchive(page: Page, _: CsrfDep, item_id: uuid.UUID) -> Response:
+    item = _item(page, item_id)
+    status = InboundStatus.LINKED if item.matter_id else InboundStatus.NEW
+    service.update_item(page.session, item_id, InboundItemUpdate(status=status), _actor(page))
+    return _back(page, item_id, "restored")
+
+
+@router.get("/inbox/{item_id}/files/{index}")
+def download(page: Page, item_id: uuid.UUID, index: int) -> Response:
+    """An attachment (or the original message), always as a download, never rendered."""
+    item = _item(page, item_id)
+    if not 0 <= index < len(item.attachments):
+        raise NotFoundError("attachment", index)
+    meta = item.attachments[index]
+    storage: FileStorage = page.request.app.state.storage
+    try:
+        data = storage.read(meta["storage_key"])
+    except (StorageError, KeyError) as exc:
+        raise ConflictError("the stored file is missing") from exc
+    record(
+        page.session,
+        _actor(page),
+        "inbound.file_download",
+        "inbound_item",
+        item.id,
+        {"index": index, "original": bool(meta.get("original"))},
+    )
+    page.session.commit()
+    filename = str(meta.get("filename") or "file")
+    media_type = "application/pdf" if is_pdf(data) else "application/octet-stream"
+    ascii_name = filename.encode("ascii", "replace").decode().replace('"', "_")
+    return Response(
+        data,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": (
+                f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename)}"
+            ),
+            # Even if a browser decided to render it: no scripts, no same-origin access.
+            "Content-Security-Policy": "sandbox; default-src 'none'",
+        },
+    )

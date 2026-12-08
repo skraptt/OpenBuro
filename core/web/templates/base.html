@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ _('app.name') }}{% endblock %} · {{ _('app.name') }}</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css?v={{ static_version }}">
+  {# HTMX without inline styles or eval, so the strict CSP holds. #}
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false, "selfRequestsOnly": true}'>
+  <script src="/static/vendor/htmx-2.0.4.min.js" defer></script>
+</head>
+<body{% if csrf_token %} hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'{% endif %}>
+  <a class="skip" href="#main">{{ _('nav.skip') }}</a>
+  <header class="topbar">
+    <a class="brand" href="/">{{ _('app.name') }}</a>
+    {% if user and nav %}
+    <nav aria-label="{{ _('nav.label') }}">
+      <a href="/inbox" {% if nav == 'inbox' %}aria-current="page"{% endif %}>{{ _('nav.inbox') }}</a>
+    </nav>
+    {% endif %}
+    <div class="topbar-end">
+      <form method="post" action="/language" class="lang">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="back" value="{{ request.url.path }}">
+        <label class="visually-hidden" for="lang-select">{{ _('nav.language') }}</label>
+        <select id="lang-select" name="lang">
+          {% for code, name in languages.items() %}
+          <option value="{{ code }}" {% if code == lang %}selected{% endif %}>{{ name }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="small">{{ _('nav.change_language') }}</button>
+      </form>
+      {% if user and nav %}
+      <span class="who">{{ user.name }} · {{ _('role.' ~ user.role.value) }}{% if user.is_admin %} · {{ _('role.admin') }}{% endif %}</span>
+      <form method="post" action="/logout">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="small">{{ _('nav.logout') }}</button>
+      </form>
+      {% endif %}
+    </div>
+  </header>
+  <main id="main">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

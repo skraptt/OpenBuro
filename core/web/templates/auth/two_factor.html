@@ -1,0 +1,20 @@
+{% extends "auth/_box.html" %}
+{% block title %}{{ _('2fa.title') }}{% endblock %}
+{% block heading %}{{ _('2fa.title') }}{% endblock %}
+{% block form %}
+<form method="post" action="/2fa" class="stack">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="method" value="totp">
+  <label>{{ _('2fa.code') }}<input name="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="8" required autocomplete="one-time-code" autofocus></label>
+  <button type="submit">{{ _('2fa.submit') }}</button>
+</form>
+<details {% if method == 'recovery' %}open{% endif %}>
+  <summary>{{ _('2fa.lost_phone') }}</summary>
+  <form method="post" action="/2fa" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="method" value="recovery">
+    <label>{{ _('2fa.recovery_code') }}<input name="code" maxlength="20" required autocomplete="off"></label>
+    <button type="submit" class="secondary">{{ _('2fa.use_recovery') }}</button>
+  </form>
+</details>
+{% endblock %}

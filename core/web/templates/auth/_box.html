@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="auth-box">
+  <h1>{% block heading %}{% endblock %}</h1>
+  {% if error %}<p class="alert error" role="alert">{{ _(error) }}</p>{% endif %}
+  {% block form %}{% endblock %}
+</section>
+{% endblock %}

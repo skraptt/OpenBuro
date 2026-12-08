@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% set nav = 'inbox' %}
+{% block title %}{{ _('inbox.title') }}{% endblock %}
+{% block content %}
+<h1>{{ _('inbox.title') }}</h1>
+<div id="inbox-list">
+  {% include "inbox/_list.html" %}
+</div>
+{% endblock %}

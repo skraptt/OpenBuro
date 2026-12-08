@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% set nav = 'inbox' %}
+{% block title %}{{ item.subject or _('inbox.no_subject') }}{% endblock %}
+{% block content %}
+<p><a href="/inbox">← {{ _('inbox.back') }}</a></p>
+{% if done %}<p class="alert success" role="status">{{ _('done.' ~ done) }}</p>{% endif %}
+<h1>{{ item.subject or _('inbox.no_subject') }}</h1>
+<dl class="meta">
+  <dt>{{ _('inbox.col.sender') }}</dt><dd>{{ item.sender or '—' }}</dd>
+  <dt>{{ _('inbox.col.received') }}</dt><dd>{{ fmt.datetime(item.received_at) }}</dd>
+  <dt>{{ _('item.channel') }}</dt><dd>{{ _('channel.' ~ item.channel.value) }}{% if item.source %} ({{ item.source }}){% endif %}</dd>
+  <dt>{{ _('inbox.col.status') }}</dt><dd><span class="badge status-{{ item.status.value }}">{{ _('status.' ~ item.status.value) }}</span>{% if item.last_error %} <span class="muted">{{ item.last_error }}</span>{% endif %}</dd>
+  {% if item.classification %}
+  <dt>{{ _('item.classification') }}</dt><dd>{{ _('class.' ~ item.classification.value) }}{% if item.classification_confidence is not none %} <span class="muted">({{ (item.classification_confidence * 100) | round | int }}%)</span>{% endif %}</dd>
+  {% endif %}
+</dl>
+
+<div class="columns">
+<div class="col-main">
+  {% if item.summary %}
+  <section class="card">
+    <h2>{{ _('item.summary') }}</h2>
+    <p>{{ item.summary }}</p>
+    <p class="hint">{{ _('item.summary_hint') }}</p>
+  </section>
+  {% endif %}
+
+  <section class="card">
+    <h2>{{ _('item.text') }}</h2>
+    {# Mail is always shown as plain text: HTML from senders is never rendered. #}
+    <pre class="message">{{ item.body_text or _('item.no_text') }}</pre>
+  </section>
+
+  {% if item.attachments %}
+  <section class="card">
+    <h2>{{ _('item.files') }}</h2>
+    <ul class="files">
+      {% for file in item.attachments %}
+      <li>
+        <a href="/inbox/{{ item.id }}/files/{{ loop.index0 }}" download>{{ _('item.original') if file.get('original') else file.get('filename') }}</a>
+        <span class="muted">{{ (file.get('size', 0) / 1024) | round(1) }} KB</span>
+        {% if file.get('text_status') == 'no_text' %}<span class="badge warning">{{ _('item.no_text_layer') }}</span>{% endif %}
+        {% if file.get('text_status') == 'error' %}<span class="badge warning">{{ _('item.unreadable') }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% if item.attachment_text %}
+    <details><summary>{{ _('item.attachment_text') }}</summary><pre class="message">{{ item.attachment_text }}</pre></details>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+
+<aside class="col-side">
+  <section class="card">
+    <h2>{{ _('item.matter') }}</h2>
+    {% if matter %}
+      <p><strong>{{ matter.title }}</strong></p>
+      <p class="muted">{{ _('link.' ~ (item.link_method.value if item.link_method else 'user')) }}</p>
+      {% if item.link_method and item.link_method.value in ('thread', 'file_number', 'client_email') %}
+      <form method="post" action="/inbox/{{ item.id }}/link/reject">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="secondary small">{{ _('item.undo_link') }}</button>
+      </form>
+      {% endif %}
+    {% elif suggested %}
+      <p>{{ _('item.suggested') }}: <strong>{{ suggested.title }}</strong></p>
+      <p class="muted">{{ _('link.' ~ (item.link_method.value if item.link_method else 'user')) }}</p>
+      <div class="row">
+        <form method="post" action="/inbox/{{ item.id }}/link/confirm">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="small">{{ _('item.confirm') }}</button>
+        </form>
+        <form method="post" action="/inbox/{{ item.id }}/link/reject">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="secondary small">{{ _('item.reject') }}</button>
+        </form>
+      </div>
+    {% else %}
+      <p class="muted">{{ _('item.no_matter') }}</p>
+    {% endif %}
+    {% if item.extracted.get('jurisdiction_conflict') %}
+      <p class="alert warning">{{ _('item.conflict', packs=item.extracted['jurisdiction_conflict'] | join(', ')) }}</p>
+    {% endif %}
+    {% if open_matters %}
+    <form method="post" action="/inbox/{{ item.id }}/link" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>{{ _('item.link_by_hand') }}
+        <select name="matter_id" required>
+          <option value="">—</option>
+          {% for m_id, m_title, client_name in open_matters %}
+          <option value="{{ m_id }}" {% if m_id == item.matter_id %}selected{% endif %}>{{ m_title }} · {{ client_name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button type="submit" class="secondary small">{{ _('item.link') }}</button>
+    </form>
+    {% endif %}
+  </section>
+
+  {% if hints %}
+  <section class="card">
+    <h2>{{ _('item.hints') }}</h2>
+    {% for pack_id, h in hints.items() %}
+    <dl class="meta">
+      <dt>{{ _('item.jurisdiction') }}</dt><dd>{{ pack_id | upper }}</dd>
+      {% if h.get('court') %}<dt>{{ _('item.court') }}</dt><dd>{{ h['court'] }}</dd>{% endif %}
+      {% if h.get('document_type') %}<dt>{{ _('item.document_type') }}</dt><dd>{{ h['document_type'] }}</dd>{% endif %}
+      {% for kind, number in h.get('file_numbers', {}).items() %}<dt>{{ kind }}</dt><dd>{{ number }}</dd>{% endfor %}
+    </dl>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {% if deadlines or tasks %}
+  <section class="card">
+    <h2>{{ _('item.proposals') }}</h2>
+    <ul class="plain">
+      {% for d in deadlines %}
+      <li><span class="badge deadline">{{ _('proposal.' ~ d.status.value) }}</span> {{ d.title }} — <strong>{{ fmt.date(d.due_date, weekday=True) }}</strong>
+        {% if d.computation.get('trigger_estimated') %}<div class="muted">{{ _('item.estimated_service') }}</div>{% endif %}</li>
+      {% endfor %}
+      {% for t in tasks %}
+      <li><span class="badge">{{ _('proposal.' ~ t.status.value) }}</span> {{ t.title }}</li>
+      {% endfor %}
+    </ul>
+    <p class="hint">{{ _('item.approvals_soon') }}</p>
+  </section>
+  {% endif %}
+
+  <section class="card">
+    <h2>{{ _('item.actions') }}</h2>
+    <div class="row">
+      {% if item.status.value == 'archived' %}
+      <form method="post" action="/inbox/{{ item.id }}/unarchive">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="secondary small">{{ _('item.unarchive') }}</button>
+      </form>
+      {% else %}
+      <form method="post" action="/inbox/{{ item.id }}/reprocess">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="secondary small">{{ _('item.reprocess') }}</button>
+      </form>
+      <form method="post" action="/inbox/{{ item.id }}/archive">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="secondary small">{{ _('item.archive') }}</button>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+</aside>
+</div>
+{% endblock %}
