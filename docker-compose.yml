@@ -3,7 +3,11 @@
 # Local AI model (optional): `docker compose --profile ollama up`, see .env.example.
 
 x-app: &app
-  build: .
+  build:
+    context: .
+    args:
+      # "voice" adds voicemail transcription (docs/phone.md).
+      OPENBURO_BUILD_EXTRAS: ${OPENBURO_BUILD_EXTRAS:-}
   restart: unless-stopped
   depends_on:
     db:
@@ -16,6 +20,7 @@ x-app: &app
     OPENBURO_STORAGE_DIR: /var/lib/openburo/files
   volumes:
     - files:/var/lib/openburo/files
+    - models:/var/lib/openburo/models
 
 services:
   db:
@@ -42,6 +47,27 @@ services:
       # Only caddy can reach this port, so the client address it forwards can be trusted
       # (login rate limits and the audit log use it).
       FORWARDED_ALLOW_IPS: "*"
+
+  # Encrypted nightly backups of the database, documents, HTTPS CA and .env
+  # (docs/operations.md). Needs OPENBURO_BACKUP_PASSPHRASE in .env.
+  backup:
+    <<: *app
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python", "-m", "core.ops.backup", "daily"]
+    environment:
+      <<: *app-env
+      OPENBURO_BACKUP_DIR: /var/lib/openburo/backups
+      OPENBURO_BACKUP_CADDY_DIR: /var/lib/openburo/caddy
+      OPENBURO_BACKUP_ENV_FILE: /var/lib/openburo/env
+    volumes:
+      - files:/var/lib/openburo/files
+      - caddy-data:/var/lib/openburo/caddy
+      - ./.env:/var/lib/openburo/env:ro
+      # On the host: a folder the container user (uid 10001) can write, ideally a
+      # separate disk or a NAS share: install -d -o 10001 -m 700 ./backups
+      - ${OPENBURO_BACKUP_HOST_DIR:-./backups}:/var/lib/openburo/backups
 
   # HTTPS for the office network with a local certificate authority (docs/https.md).
   caddy:
@@ -90,3 +116,4 @@ volumes:
   ollama-models:
   caddy-data:
   caddy-config:
+  models:

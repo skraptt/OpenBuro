@@ -63,6 +63,33 @@ class Settings(BaseSettings):
     login_lock_minutes: int = 15
     login_ip_limit: int = 30  # attempts per IP address per 10 minutes
 
+    # --- MCP server for the firm's data (M5, docs/assistant.md). Off unless the firm opts in:
+    # its clients are usually external AI assistants. ---
+    mcp_enabled: bool = False
+    # Replace personal data with placeholders in what the MCP server returns.
+    mcp_redact: bool = True
+    mcp_token_max_days: int = 365
+
+    # --- Voicemail transcription (M6). Local faster-whisper; needs the "voice" extra. ---
+    transcribe_enabled: bool = False
+    # A faster-whisper model name ("small", "medium", "large-v3", ...) or a local directory.
+    whisper_model: str = "small"
+    # Where downloaded models are kept (a volume in Docker).
+    whisper_model_dir: Path = REPO_ROOT / "data" / "models"
+    # Empty: detect the language of each recording.
+    whisper_language: str = ""
+    transcribe_max_minutes: int = 15
+
+    # --- Backups (docs/operations.md). The passphrase encrypts every backup: keep it
+    # somewhere safe outside the server; without it a backup cannot be read. ---
+    backup_dir: Path = REPO_ROOT / "backups"
+    backup_passphrase: SecretStr = SecretStr("")
+    backup_keep: int = 14  # newest backups kept; older ones are deleted
+    backup_time: str = "02:30"  # local time (OPENBURO_TIMEZONE) of the nightly backup
+    # Also back up the HTTPS certificate authority and the .env file, if mounted here.
+    backup_caddy_dir: Path | None = None
+    backup_env_file: Path | None = None
+
     # --- Worker ---
     worker_max_attempts: int = 5
     worker_idle_seconds: float = 5.0

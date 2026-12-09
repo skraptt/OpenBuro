@@ -22,7 +22,7 @@ from core.web.i18n import LANGUAGES, Formatter, negotiate, translate
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 LANG_COOKIE = "openburo_lang"
-STATIC_VERSION = "3"  # bump to make browsers reload app.css / app.js
+STATIC_VERSION = "8"  # bump to make browsers reload app.css / app.js
 
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 

@@ -3,7 +3,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile, status
 
-from core.api.deps import ActorDep, PageDep, SessionDep
+from core.api.deps import ActorDep, AIProviderDep, PacksDep, PageDep, SessionDep, SettingsDep
+from core.assistant import replies
+from core.assistant.models import ReplyDraft
+from core.assistant.schemas import ReplyDraftCreate, ReplyDraftRead
+from core.channels.phone import notes
+from core.channels.phone.notes import PhoneNoteCreate
 from core.inbound import service
 from core.inbound.models import Classification, InboundItem, InboundStatus
 from core.inbound.schemas import InboundItemCreate, InboundItemRead, InboundItemUpdate
@@ -40,7 +45,7 @@ MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 @router.post("/upload", response_model=InboundItemRead, status_code=status.HTTP_201_CREATED)
 def upload(
     request: Request,
-    file: Annotated[UploadFile, File(description=".eml message or PDF document")],
+    file: Annotated[UploadFile, File(description=".eml message, PDF document or audio recording")],
     session: SessionDep,
     actor: ActorDep,
 ) -> InboundItem:
@@ -85,3 +90,40 @@ def confirm_link(item_id: uuid.UUID, session: SessionDep, actor: ActorDep) -> In
 def reject_link(item_id: uuid.UUID, session: SessionDep, actor: ActorDep) -> InboundItem:
     """Reject the suggested matter, or undo an automatic link."""
     return service.reject_link(session, item_id, actor)
+
+
+@router.get("/{item_id}/reply-drafts", response_model=list[ReplyDraftRead])
+def list_reply_drafts(item_id: uuid.UUID, session: SessionDep) -> list[ReplyDraft]:
+    service.get_item(session, item_id)
+    return replies.drafts_for(session, item_id)
+
+
+@router.post(
+    "/{item_id}/reply-drafts", response_model=ReplyDraftRead, status_code=status.HTTP_201_CREATED
+)
+def create_reply_draft(
+    item_id: uuid.UUID,
+    data: ReplyDraftCreate,
+    session: SessionDep,
+    actor: ActorDep,
+    provider: AIProviderDep,
+    packs: PacksDep,
+    settings: SettingsDep,
+) -> ReplyDraft:
+    """Ask the AI assistant for a reply draft. Nothing is sent. 503 if AI is off."""
+    return replies.generate_draft(
+        session,
+        provider,
+        packs,
+        item_id,
+        actor,
+        instruction=data.instruction,
+        language=data.language,
+        redact=settings.ai_redact,
+    )
+
+
+@router.post("/phone-notes", response_model=InboundItemRead, status_code=status.HTTP_201_CREATED)
+def create_phone_note(data: PhoneNoteCreate, session: SessionDep, actor: ActorDep) -> InboundItem:
+    """A call written down by a person. It is processed like any other inbound item."""
+    return notes.create_phone_note(session, data, actor)

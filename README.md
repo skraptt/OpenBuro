@@ -43,6 +43,23 @@ every incoming item through the pipeline. AI is off by default; see `.env.exampl
 local model (`docker compose --profile ollama up`) or an external provider, which needs
 an explicit opt-in. Details: [docs/architecture.md](docs/architecture.md).
 
+Calls can be written down as call notes, and voicemails (e-mailed by the phone
+system, or uploaded) are transcribed on the firm's own server if switched on: see
+[docs/phone.md](docs/phone.md).
+
+Backups (encrypted, nightly), restoring and updating: [docs/operations.md](docs/operations.md).
+Set `OPENBURO_BACKUP_PASSPHRASE` before going live.
+
+## Adding a country
+
+```bash
+uv run python -m core.packs.scaffold xx --name "Exampleland" --country XX --language xx --timezone Europe/Example
+```
+
+This creates a pack skeleton. [docs/writing-a-pack.md](docs/writing-a-pack.md) walks
+through the rest: holidays, deadline rules with sources and examples, counting, and
+verification by a lawyer of that country.
+
 ## Development
 
 Requires [uv](https://docs.astral.sh/uv/) and a PostgreSQL 16 database for tests.

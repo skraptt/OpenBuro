@@ -22,3 +22,12 @@ class ForbiddenError(DomainError):
 
 class UnsupportedMediaError(DomainError):
     """An uploaded file has a type the system cannot take in."""
+
+
+class AIUnavailableError(DomainError):
+    """The assistant cannot answer now: AI is off, misconfigured, declined or unreachable."""
+
+    def __init__(self, reason: str) -> None:
+        # One of: "off", "refused", "failed". Shown to the user as a translated message.
+        super().__init__(f"the AI assistant is not available ({reason})")
+        self.reason = reason
