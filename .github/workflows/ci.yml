@@ -23,11 +23,14 @@ jobs:
           --health-cmd "pg_isready -U openburo"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
+      OPENBURO_REQUIRE_PG_TOOLS: "1"
       OPENBURO_TEST_DATABASE_URL: postgresql+psycopg://openburo:openburo@localhost:5432/openburo_test
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen
+      # pg_dump / pg_restore for tests/test_backup.py; fail rather than skip without them.
+      - run: sudo apt-get install -y postgresql-client && pg_dump --version
       # Browser for tests/test_web_browser.py (Playwright's own Chromium build).
       - run: uv run playwright install --with-deps chromium
       - run: uv run ruff check .
@@ -46,3 +49,12 @@ jobs:
           docker compose config --quiet
           docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
             caddy:2.11.9-alpine caddy validate --config /etc/caddy/Caddyfile
+      - name: Backup in the built image (pg_dump from the image, server postgres:16)
+        run: |
+          install -d -m 777 backups
+          printf 'POSTGRES_PASSWORD=ci\nOPENBURO_BACKUP_PASSPHRASE=ci-backup-passphrase-0123\n' > .env
+          docker compose up -d --wait db
+          docker compose run --rm api alembic upgrade head
+          docker compose run --rm backup python -m core.ops.backup create
+          docker compose run --rm backup sh -c 'python -m core.ops.backup verify "$(ls /var/lib/openburo/backups/*.obk | tail -1)"'
+          docker compose down -v

@@ -1,5 +1,11 @@
 FROM python:3.12-slim
 
+# pg_dump / pg_restore for backups (core/ops/backup.py); a newer client than the server
+# is supported by PostgreSQL, and restores are checked by row counts.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-client \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN pip install --no-cache-dir uv==0.11.32
 
 ENV UV_COMPILE_BYTECODE=1 \
@@ -22,7 +28,7 @@ COPY core ./core
 COPY packs ./packs
 
 RUN useradd --system --uid 10001 openburo \
-    && mkdir -p /var/lib/openburo/files /var/lib/openburo/models \
+    && mkdir -p /var/lib/openburo/files /var/lib/openburo/models /var/lib/openburo/backups \
     && chown -R openburo /var/lib/openburo \
     && chmod 700 /var/lib/openburo/files
 ENV OPENBURO_STORAGE_DIR=/var/lib/openburo/files \

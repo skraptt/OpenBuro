@@ -80,6 +80,16 @@ class Settings(BaseSettings):
     whisper_language: str = ""
     transcribe_max_minutes: int = 15
 
+    # --- Backups (docs/operations.md). The passphrase encrypts every backup: keep it
+    # somewhere safe outside the server; without it a backup cannot be read. ---
+    backup_dir: Path = REPO_ROOT / "backups"
+    backup_passphrase: SecretStr = SecretStr("")
+    backup_keep: int = 14  # newest backups kept; older ones are deleted
+    backup_time: str = "02:30"  # local time (OPENBURO_TIMEZONE) of the nightly backup
+    # Also back up the HTTPS certificate authority and the .env file, if mounted here.
+    backup_caddy_dir: Path | None = None
+    backup_env_file: Path | None = None
+
     # --- Worker ---
     worker_max_attempts: int = 5
     worker_idle_seconds: float = 5.0

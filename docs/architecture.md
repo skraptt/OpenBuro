@@ -328,6 +328,19 @@ it. `extracted.transcript` keeps only metadata: language, length, model, errors.
 A bad recording is marked `error` and the item continues. An unavailable model raises,
 so the worker retries the item later. Setup: [phone.md](phone.md).
 
+## Backups (operations)
+
+`core/ops/backup.py` (the `backup` service) writes one encrypted file per night: a
+`pg_dump` of the database, the storage directory, Caddy's CA and `.env`, plus a manifest
+with row counts per table. `core/ops/crypto.py` encrypts the stream in 1 MiB chunks with
+AES-256-GCM. The key comes from a passphrase via scrypt, and each chunk's index and a
+last-chunk flag are authenticated, so a truncated or reordered file is rejected.
+Connection settings reach `pg_dump` through `PG*` environment variables, never the
+command line. A restore is judged by the row counts, which `verify` checks in a
+throwaway database. Each run is recorded in the audit log (`system.backup`,
+`system.backup.failed`, `system.restore`) without content, and the system status page
+reads the newest one. Procedures: [operations.md](operations.md).
+
 ## Deadline engine (M3)
 
 Packs own the counting rules; the core only stores and audits the result.

@@ -47,6 +47,9 @@ Calls can be written down as call notes, and voicemails (e-mailed by the phone
 system, or uploaded) are transcribed on the firm's own server if switched on: see
 [docs/phone.md](docs/phone.md).
 
+Backups (encrypted, nightly), restoring and updating: [docs/operations.md](docs/operations.md).
+Set `OPENBURO_BACKUP_PASSPHRASE` before going live.
+
 ## Adding a country
 
 ```bash

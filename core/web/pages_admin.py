@@ -14,6 +14,7 @@ from alembic.script import ScriptDirectory
 from fastapi import APIRouter, Depends, Form, Query
 from fastapi.responses import Response
 from sqlalchemy import func, select, text
+from sqlalchemy.orm import Session
 
 from core.api.deps import CsrfDep
 from core.apitokens.models import ApiToken
@@ -22,9 +23,10 @@ from core.audit.models import AuditEvent
 from core.audit.service import Actor
 from core.auth import service as auth_service
 from core.auth.service import PasswordPolicyError
-from core.config import REPO_ROOT
+from core.config import REPO_ROOT, Settings
 from core.errors import ConflictError, ForbiddenError
 from core.inbound.models import InboundItem, InboundStatus, MailboxCursor
+from core.ops import backup
 from core.packs.loader import LoadedPack
 from core.users import service as users
 from core.users.models import User, UserRole
@@ -245,6 +247,28 @@ def _disk_check(storage_dir: Path) -> Check:
     )
 
 
+BACKUP_STALE = timedelta(hours=26)
+
+
+def _backup_check(session: Session, settings: Settings, now: datetime, fmt: Any) -> Check:
+    """The latest nightly backup, from the audit log (core/ops/backup.py)."""
+    last = session.scalars(
+        select(AuditEvent)
+        .where(AuditEvent.action.in_((backup.AUDIT_OK, backup.AUDIT_FAILED)))
+        .order_by(AuditEvent.created_at.desc())
+        .limit(1)
+    ).first()
+    if last is None:
+        return Check("system.backup", "—", "warning", "system.note.backup_none")
+    when = fmt.datetime(last.created_at)
+    if last.action == backup.AUDIT_FAILED:
+        return Check("system.backup", when, "error", "system.note.backup_failed")
+    size = f"{int(last.detail.get('bytes', 0)) / 1e6:.1f} MB"
+    if now - last.created_at > BACKUP_STALE:
+        return Check("system.backup", f"{when} · {size}", "warning", "system.note.backup_stale")
+    return Check("system.backup", f"{when} · {size}", "ok", None)
+
+
 def _status(page: PageContext) -> dict[str, Any]:
     session, settings, fmt = page.session, page.settings, page.fmt
     now = datetime.now(UTC)
@@ -344,6 +368,7 @@ def _status(page: PageContext) -> dict[str, Any]:
         )
     )
 
+    checks.append(_backup_check(session, settings, now, fmt))
     active_tokens = (
         session.scalar(
             select(func.count()).where(ApiToken.revoked_at.is_(None), ApiToken.expires_at > now)
