@@ -49,7 +49,8 @@ an explicit opt-in. Details: [docs/architecture.md](docs/architecture.md).
 uv run python -m core.packs.scaffold xx --name "Exampleland" --country XX --language xx --timezone Europe/Example
 ```
 
-This creates a pack skeleton. [docs/writing-a-pack.md](docs/writing-a-pack.md) walks
+This creates a pack skeleton. `packs/tr` (Türkiye) is the full example; `packs/de` (Deutschland)
+is a draft awaiting review against the official texts and by a German lawyer. [docs/writing-a-pack.md](docs/writing-a-pack.md) walks
 through the rest: holidays, deadline rules with sources and examples, counting, and
 verification by a lawyer of that country.
 

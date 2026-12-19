@@ -392,6 +392,22 @@ The deadline stays `proposed`, so the lawyer approves the new date with it in vi
   date in Türkiye + 5 days (E-Tebligat Yön. m. 9/6). It is marked TAHMİNİDİR and must be
   checked in UETS. Uploads get no estimate.
 
+### Deutschland (packs/de), draft
+
+- **Rules** (`packs/de/deadlines.py`): 16 common periods from ZPO, ArbGG, KSchG, StPO
+  and VwGO, each citing its paragraph and gesetze-im-internet.de. **Not yet compared
+  with the official text, nor reviewed by a lawyer**: every computation says so.
+- **Counting**: the event day is not counted; weeks and months end on the matching
+  day, or the last day of a shorter month (§ 222 Abs. 1 ZPO, §§ 187, 188 BGB, §§ 42, 43
+  StPO). An end on a Saturday, Sunday or public holiday moves to the next working day
+  (§ 222 Abs. 2 ZPO, § 193 BGB, § 43 Abs. 2 StPO).
+- **Holidays depend on the Land of the court** (`Matter.region`: `BY`, `NW`, …).
+  Without one, only nationwide holidays count (the earlier date) and the result
+  warns. Holidays of only part of a Land are warned about, not counted.
+- **No court recess.** Gerichtsferien were abolished in 1997.
+- **Not yet**: beA as a source, a service date estimate (the eEB date is entered by
+  the lawyer), a legislation server. Details: `packs/de/README.md`.
+
 ## Several jurisdictions
 
 The core knows no country. Everything national lives in a pack (see
