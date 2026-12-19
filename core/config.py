@@ -63,6 +63,13 @@ class Settings(BaseSettings):
     login_lock_minutes: int = 15
     login_ip_limit: int = 30  # attempts per IP address per 10 minutes
 
+    # --- MCP server for the firm's data (M5, docs/assistant.md). Off unless the firm opts in:
+    # its clients are usually external AI assistants. ---
+    mcp_enabled: bool = False
+    # Replace personal data with placeholders in what the MCP server returns.
+    mcp_redact: bool = True
+    mcp_token_max_days: int = 365
+
     # --- Worker ---
     worker_max_attempts: int = 5
     worker_idle_seconds: float = 5.0

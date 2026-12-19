@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% set nav = 'account' %}
+{% block title %}{{ _('tokens.title') }}{% endblock %}
+{% block content %}
+<h1>{{ _('tokens.title') }}</h1>
+{% if done %}<p class="alert success" role="status">{{ _('done.' ~ done) }}</p>{% endif %}
+{% include "_form_error.html" %}
+<p>{{ _('tokens.intro') }}</p>
+{% if not enabled %}
+<p class="alert warning">{{ _('tokens.disabled') }}</p>
+{% else %}
+<p class="hint">{{ _('tokens.redacted') if redacted else _('tokens.not_redacted') }}</p>
+{% endif %}
+
+{% if new_token %}
+<section class="card">
+  <h2>{{ _('tokens.new_title') }}</h2>
+  <p class="alert warning">{{ _('tokens.copy_now') }}</p>
+  <p><code id="new-token" class="secret">{{ new_token }}</code></p>
+  <button type="button" class="secondary small" data-copy="new-token" data-copied="{{ _('draft.copied') }}">{{ _('tokens.copy') }}</button>
+  <h3>{{ _('tokens.setup') }}</h3>
+  <p class="hint">{{ _('tokens.setup_hint') }}</p>
+  <pre class="message" id="mcp-config">{
+  "mcpServers": {
+    "openburo": {
+      "type": "http",
+      "url": "{{ mcp_url }}",
+      "headers": { "Authorization": "Bearer {{ new_token }}" }
+    }
+  }
+}</pre>
+  <button type="button" class="secondary small" data-copy="mcp-config" data-copied="{{ _('draft.copied') }}">{{ _('tokens.copy_config') }}</button>
+</section>
+{% endif %}
+
+{% if enabled %}
+<section class="card">
+  <h2>{{ _('tokens.create') }}</h2>
+  <form method="post" action="/account/tokens" class="stack form-wide">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>{{ _('tokens.name') }} <input name="name" maxlength="100" required placeholder="{{ _('tokens.name_example') }}"></label>
+    <label class="inline"><input type="checkbox" name="propose" value="true"> {{ _('tokens.scope_propose') }}</label>
+    <p class="hint">{{ _('tokens.scope_hint') }}</p>
+    <label class="inline-select">{{ _('tokens.valid_for') }}
+      <select name="days">{% for d in day_choices %}<option value="{{ d }}" {% if d == 90 %}selected{% endif %}>{{ _('tokens.days', n=d) }}</option>{% endfor %}</select>
+    </label>
+    <div class="row"><button type="submit">{{ _('tokens.create') }}</button></div>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ _('tokens.list') }}</h2>
+  {% if tokens %}
+  <table class="items">
+    <thead><tr>
+      <th scope="col">{{ _('tokens.name') }}</th>
+      <th scope="col">{{ _('tokens.scopes') }}</th>
+      <th scope="col">{{ _('tokens.last_used') }}</th>
+      <th scope="col">{{ _('tokens.expires') }}</th>
+      <th scope="col"></th>
+    </tr></thead>
+    <tbody>
+    {% for t in tokens %}
+      <tr>
+        <td>{{ t.name }} <div class="muted"><code>{{ t.prefix }}…</code></div></td>
+        <td>{% for s in t.scopes %}<span class="badge">{{ _('tokens.scope.' ~ s) }}</span>{% endfor %}</td>
+        <td class="nowrap">{{ fmt.datetime(t.last_used_at) or '—' }}</td>
+        <td class="nowrap">{% if t.revoked_at %}<span class="badge">{{ _('tokens.revoked') }}</span>{% else %}{{ fmt.date(t.expires_at) }}{% endif %}</td>
+        <td>{% if not t.revoked_at %}
+          <form method="post" action="/account/tokens/{{ t.id }}/revoke">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="secondary small danger">{{ _('tokens.revoke') }}</button>
+          </form>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="empty">{{ _('tokens.none') }}</p>{% endif %}
+</section>
+{% endblock %}

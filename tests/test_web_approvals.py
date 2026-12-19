@@ -1,5 +1,6 @@
 """Web pages: approvals, the deadline page (recompute, approve) and the calendar."""
 
+import re
 from datetime import date
 
 from fastapi.testclient import TestClient
@@ -139,7 +140,8 @@ def test_calendar_month(api: TestClient, as_lawyer: dict[str, str]) -> None:
     api.post("/deadlines/from-rule", json=body | {"propose": True}, headers=as_lawyer)
     page = api.get("/calendar?month=2026-07", headers=as_lawyer).text
     assert "Temmuz 2026" in page and "Demokrasi ve Millî Birlik Günü" in page
-    assert 'title="Adli tatil' in page
+    # With several packs enabled, each holiday is labelled with its pack ("TR: ...").
+    assert re.search(r'title="(?:TR: )?Adli tatil', page)
     assert 'class="dl proposed"' in page and "? İstinaf başvurusu (hukuk)" in page
     assert "/calendar?month=2026-06" in page and "/calendar?month=2026-08" in page
     assert api.get("/calendar?month=July", headers=as_lawyer).status_code == 422

@@ -145,12 +145,20 @@ class RedactionPattern:
 
 
 class MCPServerConfig(BaseModel):
-    """A knowledge server (legislation, case law) the AI assistant may query."""
+    """A knowledge server (legislation, case law) the AI assistant may query.
 
-    name: str
+    The assistant connects to ``http`` servers (Streamable HTTP). Only what the model
+    writes as a tool call is sent there: search terms with personal data already
+    replaced by placeholders, never documents.
+    """
+
+    name: str = Field(pattern=r"^[a-z0-9-]{1,32}$")
     transport: Literal["stdio", "http"]
     command: list[str] = Field(default_factory=list)  # for stdio
     url: str | None = None  # for http
+    # Extra HTTP headers, e.g. an Authorization token from the environment. Never logged.
+    headers: dict[str, str] = Field(default_factory=dict, repr=False)
+    title: str = ""  # shown to the lawyer, e.g. "Türk Mevzuat"
 
 
 @runtime_checkable

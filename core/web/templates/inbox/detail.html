@@ -49,6 +49,52 @@
     {% endif %}
   </section>
   {% endif %}
+
+  <section class="card assistant" id="drafts">
+    <h2>{{ _('draft.title') }}</h2>
+    {% if ai_error %}<p class="alert error" role="alert">{{ _('ai.error.' ~ ai_error) }}</p>{% endif %}
+    {% if ai_on %}
+    <form method="post" action="/inbox/{{ item.id }}/drafts" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>{{ _('draft.instruction') }}
+        <textarea name="instruction" rows="2" maxlength="2000" placeholder="{{ _('draft.instruction_example') }}"></textarea>
+      </label>
+      <div class="row">
+        <label class="inline-select">{{ _('draft.language') }}
+          <select name="language">{% for code in draft_languages %}<option value="{{ code }}">{{ _('draft.lang.' ~ code) }}</option>{% endfor %}</select>
+        </label>
+        <button type="submit" class="small" data-busy="{{ _('summary.working') }}">{{ _('draft.create') }}</button>
+      </div>
+    </form>
+    {% else %}
+    <p class="muted">{{ _('ai.off') }}</p>
+    {% endif %}
+
+    {% for d in drafts %}
+    <details class="draft" {% if loop.first %}open{% endif %}>
+      <summary>{{ fmt.datetime(d.created_at) }} · {{ d.subject }}{% if d.edited %} <span class="badge">{{ _('draft.edited') }}</span>{% endif %}</summary>
+      {% if d.notes %}
+      <div class="alert warning"><strong>{{ _('draft.notes') }}</strong>
+        <ul>{% for n in d.notes %}<li>{{ n }}</li>{% endfor %}</ul></div>
+      {% endif %}
+      <form method="post" action="/inbox/drafts/{{ d.id }}" class="stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label>{{ _('draft.subject') }} <input name="subject" maxlength="1000" value="{{ d.subject }}" required></label>
+        <label>{{ _('draft.body') }} <textarea id="draft-body-{{ d.id }}" name="body" rows="14" required>{{ d.body }}</textarea></label>
+        <div class="row">
+          <button type="submit" class="small">{{ _('save') }}</button>
+          <button type="button" class="secondary small" data-copy="draft-body-{{ d.id }}" data-copied="{{ _('draft.copied') }}">{{ _('draft.copy') }}</button>
+          <a class="button secondary small" href="/inbox/drafts/{{ d.id }}/eml" download>{{ _('draft.download') }}</a>
+        </div>
+      </form>
+      <form method="post" action="/inbox/drafts/{{ d.id }}/delete" class="row">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="secondary small danger">{{ _('draft.delete') }}</button>
+      </form>
+      <p class="hint">{{ _('summary.meta_draft', model=d.model) }}{% if d.redacted %} {{ _('summary.redacted') }}{% endif %} {{ _('draft.never_sent') }}</p>
+    </details>
+    {% endfor %}
+  </section>
 </div>
 
 <aside class="col-side">

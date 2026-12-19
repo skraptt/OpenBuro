@@ -8,7 +8,14 @@ from fastapi.staticfiles import StaticFiles
 
 from core.config import Settings
 from core.errors import ConflictError, ForbiddenError, NotFoundError
-from core.web import pages_admin, pages_auth, pages_deadlines, pages_inbox, pages_matters
+from core.web import (
+    pages_account,
+    pages_admin,
+    pages_auth,
+    pages_deadlines,
+    pages_inbox,
+    pages_matters,
+)
 from core.web.context import LANG_COOKIE, STATIC_VERSION, Redirect, redirect, templates
 from core.web.i18n import LANGUAGES, Formatter, negotiate, translate
 from core.web.security import security_middleware
@@ -20,6 +27,7 @@ WEB_PREFIXES = (
     "/approvals",
     "/calendar",
     "/office",
+    "/account",
     "/admin",
     "/login",
     "/setup",
@@ -71,6 +79,7 @@ def install(app: FastAPI) -> None:
     app.include_router(pages_deadlines.router)
     app.include_router(pages_matters.router)
     app.include_router(pages_admin.router)
+    app.include_router(pages_account.router)
 
     @app.exception_handler(Redirect)
     async def _redirect(request: Request, exc: Redirect) -> Response:

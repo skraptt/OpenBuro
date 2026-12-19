@@ -1,0 +1,10 @@
+id: de
+name: Deutschland
+country: DE
+languages: [de]
+version: 0.1.0
+maintainer: OpenBüro contributors
+license: AGPL-3.0-only
+entrypoint: pack:DeutschlandPack
+interface_version: 1
+timezone: Europe/Berlin

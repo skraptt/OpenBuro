@@ -10,6 +10,7 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
+from core.ai.base import LLMProvider
 from core.audit.service import Actor
 from core.auth import service as auth_service
 from core.auth.crypto import same
@@ -135,3 +136,12 @@ def get_packs(request: Request) -> dict[str, LoadedPack]:
 
 
 PacksDep = Annotated[dict[str, LoadedPack], Depends(get_packs)]
+
+
+def get_ai_provider(request: Request) -> LLMProvider | None:
+    """The firm's model, or None when AI is off or its settings are unsafe (see app startup)."""
+    provider: LLMProvider | None = getattr(request.app.state, "ai_provider", None)
+    return provider
+
+
+AIProviderDep = Annotated[LLMProvider | None, Depends(get_ai_provider)]
